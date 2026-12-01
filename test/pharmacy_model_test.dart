@@ -70,8 +70,7 @@ void main() {
       expect(back.location.latitude, p.location.latitude);
     });
 
-    test('openStatus is live-evaluated, not baked at fetch time', () {
-      // The opening hours say 08:00-20:00 on weekdays.
+    test('openStatusAt evaluates deterministically for arbitrary timestamps', () {
       final element = {
         'type': 'node',
         'id': 42,
@@ -83,28 +82,16 @@ void main() {
         },
       };
 
-      // Fetched "yesterday" at 10:00 → was open then.
-      final yesterdayMorning = DateTime(2026, 7, 14, 10, 0);
-      final p = Pharmacy.fromOverpass(
-        element,
-        now: yesterdayMorning,
-      );
-      expect(p.fetchedAt, yesterdayMorning);
+      final wedMorning = DateTime(2026, 7, 15, 10, 0);
+      final wedEvening = DateTime(2026, 7, 15, 21, 0);
+      final sunday = DateTime(2026, 7, 19, 12, 0);
 
-      // Now it's Wednesday evening (still a weekday) — should be CLOSED
-      // because 21:00 is past 20:00, even though it was open at fetch.
-      // We just read the getter, so it re-evaluates against the current clock.
-      // Note: this test relies on DateTime.now() being after 20:00 local;
-      // we therefore assert it transitions correctly via isOpenNow semantics:
+      final p = Pharmacy.fromOverpass(element, now: wedMorning);
+      expect(p.fetchedAt, wedMorning);
       expect(p.openingHoursRaw, 'Mo-Fr 08:00-20:00');
-      // At fetch time it was open. The getter now depends on wall clock;
-      // what we can assert deterministically is that *some* value is returned
-      // and that the raw spec is preserved.
-      expect(
-        p.openStatus == OpenStatus.open ||
-            p.openStatus == OpenStatus.closed,
-        isTrue,
-      );
+      expect(p.openStatusAt(wedMorning), OpenStatus.open);
+      expect(p.openStatusAt(wedEvening), OpenStatus.closed);
+      expect(p.openStatusAt(sunday), OpenStatus.closed);
     });
   });
 }

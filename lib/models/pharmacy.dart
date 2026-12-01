@@ -52,12 +52,15 @@ class Pharmacy {
   /// Live-evaluated opening status, computed from [openingHoursRaw] at the
   /// current wall-clock time. Replaces the old `openStatus` field so that
   /// a pharmacy cached at 18:00 doesn't still say "open" at 19:00.
-  OpenStatus get openStatus {
+  OpenStatus get openStatus => openStatusAt(DateTime.now());
+
+  /// Evaluates the pharmacy's opening status at a specific [at] timestamp.
+  OpenStatus openStatusAt(DateTime at) {
     if (openingHoursRaw == null) return OpenStatus.unknown;
     if (openingHoursRaw!.trim().toLowerCase() == '24/7') {
       return OpenStatus.alwaysOpen;
     }
-    return switch (_hoursService.evaluate(openingHoursRaw)) {
+    return switch (_hoursService.evaluate(openingHoursRaw, at: at)) {
       OpenEvaluation.alwaysOpen => OpenStatus.alwaysOpen,
       OpenEvaluation.open => OpenStatus.open,
       OpenEvaluation.closed => OpenStatus.closed,

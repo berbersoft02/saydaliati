@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import '../../core/services/directions_service.dart';
 import '../../core/services/favorites_service.dart';
 import '../../core/services/overpass_service.dart';
+import '../../core/state/app_settings.dart';
+import '../../core/utils/pharmacy_filter.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/pharmacy.dart';
 import '../../widgets/pharmacy_card.dart';
@@ -28,6 +30,9 @@ class _SearchScreenState extends State<SearchScreen> {
   List<Pharmacy> _results = [];
   bool _loading = false;
   String? _error;
+  int _searchRequestId = 0;
+  bool _openOnly = false;
+  bool _onDutyOnly = false;
 
   @override
   void dispose() {
@@ -39,13 +44,21 @@ class _SearchScreenState extends State<SearchScreen> {
   void _onChanged(String q) {
     setState(() {}); // refresh clear button
     _debounce?.cancel();
+    if (q.trim().isEmpty) {
+      _search('');
+      return;
+    }
     _debounce = Timer(const Duration(milliseconds: 500), () {
       _search(q);
     });
   }
 
   Future<void> _search(String q) async {
-    if (q.trim().isEmpty) {
+    _debounce?.cancel();
+    final trimmed = q.trim();
+    final requestId = ++_searchRequestId;
+
+    if (trimmed.isEmpty) {
       setState(() {
         _results = [];
         _loading = false;
@@ -59,18 +72,20 @@ class _SearchScreenState extends State<SearchScreen> {
     });
     try {
       final results = await _overpass.searchByText(
-        q,
+        trimmed,
         latitude: widget.userPosition?.latitude,
         longitude: widget.userPosition?.longitude,
       );
-      if (!mounted) return;
-      context.read<FavoritesService>().addRecentSearch(q);
+      if (!mounted || requestId != _searchRequestId) return;
+      context.read<FavoritesService>().addRecentSearch(trimmed);
       setState(() => _results = results);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || requestId != _searchRequestId) return;
       setState(() => _error = e.toString());
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && requestId == _searchRequestId) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -87,6 +102,7 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final favorites = context.watch<FavoritesService>();
+    final settings = context.watch<AppSettings>();
 
     return Scaffold(
       appBar: AppBar(
@@ -112,11 +128,15 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
         ],
       ),
-      body: _buildBody(l10n, favorites),
+      body: _buildBody(l10n, favorites, settings),
     );
   }
 
-  Widget _buildBody(AppLocalizations l10n, FavoritesService favorites) {
+  Widget _buildBody(
+    AppLocalizations l10n,
+    FavoritesService favorites,
+    AppSettings settings,
+  ) {
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -138,7 +158,7 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       );
     }
-    if (_controller.text.isEmpty) {
+    if (_controller.text.trim().isEmpty) {
       final recent = favorites.recentSearches;
       if (recent.isEmpty) {
         return Center(
@@ -183,27 +203,88 @@ class _SearchScreenState extends State<SearchScreen> {
     if (_results.isEmpty) {
       return Center(child: Text(l10n.noResults));
     }
-    return ListView.builder(
-      itemCount: _results.length,
-      itemBuilder: (context, i) {
-        final p = _results[i];
-        return PharmacyCard(
-          pharmacy: p,
-          isFavorite: favorites.isFavorite(p.id),
-          onFavoriteToggle: () => favorites.toggle(p),
-          onTap: () {
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => PharmacyDetailsScreen(
-                  pharmacy: p,
-                  userPosition: widget.userPosition,
+
+    final filtered = PharmacyFilter.apply(
+      _results,
+      PharmacyFilterCriteria(
+        openOnly: _openOnly,
+        includeUnknownHours: settings.includeUnknownWhenOpenOnly,
+        onDutyOnly: _onDutyOnly,
+      ),
+    );
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                FilterChip(
+                  label: Text(l10n.openOnly),
+                  selected: _openOnly,
+                  onSelected: (v) => setState(() => _openOnly = v),
                 ),
-              ),
-            );
-          },
-          onDirections: () => _onDirections(p),
-        );
-      },
+                const SizedBox(width: 8),
+                FilterChip(
+                  avatar: const Icon(Icons.nightlight_round, size: 16),
+                  label: Text(l10n.onDutyOnly),
+                  selected: _onDutyOnly,
+                  onSelected: (v) => setState(() => _onDutyOnly = v),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: filtered.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          l10n.noMatchingPharmacies,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton.tonal(
+                          onPressed: () => setState(() {
+                            _openOnly = false;
+                            _onDutyOnly = false;
+                          }),
+                          child: Text(l10n.resetFilters),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : ListView.builder(
+                  itemCount: filtered.length,
+                  itemBuilder: (context, i) {
+                    final p = filtered[i];
+                    return PharmacyCard(
+                      pharmacy: p,
+                      isFavorite: favorites.isFavorite(p.id),
+                      onFavoriteToggle: () => favorites.toggle(p),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => PharmacyDetailsScreen(
+                              pharmacy: p,
+                              userPosition: widget.userPosition,
+                            ),
+                          ),
+                        );
+                      },
+                      onDirections: () => _onDirections(p),
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 }

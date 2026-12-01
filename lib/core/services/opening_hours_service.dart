@@ -206,12 +206,26 @@ class OpeningHoursService {
         r'^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$',
       ).firstMatch(p);
       if (m == null) return null;
-      final start = int.parse(m.group(1)!) * 60 + int.parse(m.group(2)!);
-      var end = int.parse(m.group(3)!) * 60 + int.parse(m.group(4)!);
+      final startHour = int.parse(m.group(1)!);
+      final startMin = int.parse(m.group(2)!);
+      final endHour = int.parse(m.group(3)!);
+      final endMin = int.parse(m.group(4)!);
+      if (!_isValidClock(startHour, startMin) ||
+          !_isValidClock(endHour, endMin)) {
+        return null;
+      }
+      final start = startHour * 60 + startMin;
+      final end = endHour * 60 + endMin;
       // Overnight e.g. 22:00-02:00
       ranges.add(_TimeRange(start, end));
     }
     return ranges.isEmpty ? null : ranges;
+  }
+
+  bool _isValidClock(int hour, int minute) {
+    if (hour < 0 || hour > 24 || minute < 0 || minute > 59) return false;
+    if (hour == 24 && minute != 0) return false;
+    return true;
   }
 
   bool _isNowInRanges(DateTime now, List<_TimeRange> ranges) {

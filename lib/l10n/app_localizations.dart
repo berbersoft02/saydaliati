@@ -573,6 +573,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not share'**
   String get shareFailed;
+
+  /// No description provided for @onDutyOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'On duty'**
+  String get onDutyOnly;
+
+  /// No description provided for @resetFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset filters'**
+  String get resetFilters;
+
+  /// No description provided for @noMatchingPharmacies.
+  ///
+  /// In en, this message translates to:
+  /// **'No pharmacies match the active filters.'**
+  String get noMatchingPharmacies;
 }
 
 class _AppLocalizationsDelegate

@@ -256,4 +256,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get shareFailed => 'تعذّرت المشاركة';
+
+  @override
+  String get onDutyOnly => 'المناوبة';
+
+  @override
+  String get resetFilters => 'إعادة ضبط الفلاتر';
+
+  @override
+  String get noMatchingPharmacies =>
+      'لا توجد صيدليات تطابق عوامل التصفية المحددة.';
 }

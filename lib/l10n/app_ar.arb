@@ -102,5 +102,8 @@
     "includeUnknownHours": "تضمين الساعات غير المعروفة",
     "includeUnknownHoursSubtitle": "مع «المفتوحة فقط»، أظهر أيضاً الصيدليات بدون ساعات عمل",
     "filters": "عوامل التصفية",
-    "shareFailed": "تعذّرت المشاركة"
+    "shareFailed": "تعذّرت المشاركة",
+    "onDutyOnly": "المناوبة",
+    "resetFilters": "إعادة ضبط الفلاتر",
+    "noMatchingPharmacies": "لا توجد صيدليات تطابق عوامل التصفية المحددة."
 }

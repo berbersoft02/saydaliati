@@ -89,6 +89,12 @@ class SettingsScreen extends StatelessWidget {
                 context.read<AppSettings>().setOpenOnlyFilter(v),
           ),
           SwitchListTile(
+            title: Text(l10n.onDutyOnly),
+            value: settings.onDutyOnlyFilter,
+            onChanged: (v) =>
+                context.read<AppSettings>().setOnDutyOnlyFilter(v),
+          ),
+          SwitchListTile(
             title: Text(l10n.includeUnknownHours),
             subtitle: Text(l10n.includeUnknownHoursSubtitle),
             value: settings.includeUnknownWhenOpenOnly,

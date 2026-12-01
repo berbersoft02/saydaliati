@@ -158,5 +158,28 @@ void main() {
         OpenEvaluation.unknown,
       );
     });
+
+    test('out-of-range clock values return unknown safely', () {
+      expect(
+        service.evaluate('Mo-Fr 25:00-26:00', at: wedMorning),
+        OpenEvaluation.unknown,
+      );
+      expect(
+        service.evaluate('Mo-Fr 08:99-12:00', at: wedMorning),
+        OpenEvaluation.unknown,
+      );
+      expect(
+        service.evaluate('Mo-Fr 24:30-02:00', at: wedMorning),
+        OpenEvaluation.unknown,
+      );
+    });
+
+    test('supports 24:00 as end-of-day boundary', () {
+      final late = DateTime(2026, 7, 15, 23, 45);
+      expect(
+        service.evaluate('Mo-Fr 08:00-24:00', at: late),
+        OpenEvaluation.open,
+      );
+    });
   });
 }

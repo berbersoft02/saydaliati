@@ -1,21 +1,31 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/services/directions_service.dart';
 import '../../core/services/favorites_service.dart';
+import '../../core/utils/pharmacy_filter.dart';
 import '../../l10n/app_localizations.dart';
 import '../../widgets/pharmacy_card.dart';
 import '../pharmacy_details/pharmacy_details_screen.dart';
 
 class FavoritesScreen extends StatelessWidget {
-  const FavoritesScreen({super.key});
+  final Position? userPosition;
+
+  const FavoritesScreen({super.key, this.userPosition});
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final favorites = context.watch<FavoritesService>();
     const directions = DirectionsService();
-    final list = favorites.favorites;
+    final list = userPosition == null
+        ? favorites.favorites
+        : PharmacyFilter.withDistancesFrom(
+            favorites.favorites,
+            latitude: userPosition!.latitude,
+            longitude: userPosition!.longitude,
+          );
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.favorites)),
@@ -52,7 +62,10 @@ class FavoritesScreen extends StatelessWidget {
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => PharmacyDetailsScreen(pharmacy: p),
+                        builder: (_) => PharmacyDetailsScreen(
+                          pharmacy: p,
+                          userPosition: userPosition,
+                        ),
                       ),
                     );
                   },
