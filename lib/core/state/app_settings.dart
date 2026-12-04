@@ -7,12 +7,14 @@ import '../config/app_config.dart';
 class AppSettings extends ChangeNotifier {
   static const _kLocale = 'locale';
   static const _kOpenOnly = 'open_only';
+  static const _kOnDutyOnly = 'on_duty_only';
   static const _kIncludeUnknown = 'include_unknown_open';
   static const _kThemeMode = 'theme_mode';
   static const _kRadius = 'search_radius_m';
 
   Locale _locale = const Locale('fr');
   bool _openOnlyFilter = false;
+  bool _onDutyOnlyFilter = false;
   bool _includeUnknownWhenOpenOnly = false;
   ThemeMode _themeMode = ThemeMode.system;
   int _searchRadiusMeters = AppConfig.searchRadiusMeters;
@@ -20,6 +22,7 @@ class AppSettings extends ChangeNotifier {
 
   Locale get locale => _locale;
   bool get openOnlyFilter => _openOnlyFilter;
+  bool get onDutyOnlyFilter => _onDutyOnlyFilter;
   bool get includeUnknownWhenOpenOnly => _includeUnknownWhenOpenOnly;
   ThemeMode get themeMode => _themeMode;
   int get searchRadiusMeters => _searchRadiusMeters;
@@ -36,6 +39,7 @@ class AppSettings extends ChangeNotifier {
       _locale = Locale(code);
     }
     _openOnlyFilter = prefs.getBool(_kOpenOnly) ?? false;
+    _onDutyOnlyFilter = prefs.getBool(_kOnDutyOnly) ?? false;
     _includeUnknownWhenOpenOnly = prefs.getBool(_kIncludeUnknown) ?? false;
     final theme = prefs.getString(_kThemeMode);
     _themeMode = switch (theme) {
@@ -64,6 +68,13 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kOpenOnly, value);
+  }
+
+  Future<void> setOnDutyOnlyFilter(bool value) async {
+    _onDutyOnlyFilter = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kOnDutyOnly, value);
   }
 
   Future<void> setIncludeUnknownWhenOpenOnly(bool value) async {

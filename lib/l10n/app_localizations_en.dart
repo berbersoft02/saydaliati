@@ -258,4 +258,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shareFailed => 'Could not share';
+
+  @override
+  String get onDutyOnly => 'On duty';
+
+  @override
+  String get resetFilters => 'Reset filters';
+
+  @override
+  String get noMatchingPharmacies => 'No pharmacies match the active filters.';
 }

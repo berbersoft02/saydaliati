@@ -11,6 +11,7 @@ import '../../core/services/location_service.dart';
 import '../../core/services/overpass_service.dart';
 import '../../core/state/app_settings.dart';
 import '../../core/utils/marker_cluster.dart';
+import '../../core/utils/pharmacy_filter.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/pharmacy.dart';
 import '../../widgets/pharmacy_card.dart';
@@ -89,45 +90,35 @@ class _HomeScreenState extends State<HomeScreen> {
         latitude: c.latitude,
         longitude: c.longitude,
         radiusMeters: settings.searchRadiusMeters,
-        openNow: settings.openOnlyFilter,
-        includeUnknown: settings.includeUnknownWhenOpenOnly,
         forceRefresh: forceRefresh,
       );
 
       // Recompute distance from real user position when searching another area.
-      final withDistance = results.map((p) {
-        if (pos == null) return p;
-        final d = Pharmacy.haversineDistance(
-          pos.latitude,
-          pos.longitude,
-          p.location.latitude,
-          p.location.longitude,
-        );
-        return p.copyWith(distanceMeters: d);
-      }).toList()
-        ..sort((a, b) {
-          // Open / 24h first, then by distance — easier to scan the list.
-          int openRank(Pharmacy x) {
-            if (x.openStatus == OpenStatus.alwaysOpen) return 0;
-            if (x.openStatus == OpenStatus.open) return 1;
-            if (x.openStatus == OpenStatus.unknown) return 2;
-            return 3;
-          }
+      final withDistance = pos == null
+          ? results
+          : PharmacyFilter.withDistancesFrom(
+              results,
+              latitude: pos.latitude,
+              longitude: pos.longitude,
+            );
 
-          final byOpen = openRank(a).compareTo(openRank(b));
-          if (byOpen != 0) return byOpen;
-          final da = a.distanceMeters ?? double.infinity;
-          final db = b.distanceMeters ?? double.infinity;
-          return da.compareTo(db);
-        });
+      final filtered = PharmacyFilter.apply(
+        withDistance,
+        PharmacyFilterCriteria(
+          openOnly: settings.openOnlyFilter,
+          includeUnknownHours: settings.includeUnknownWhenOpenOnly,
+          onDutyOnly: settings.onDutyOnlyFilter,
+          sortOrder: PharmacySortOrder.openFirstThenDistance,
+        ),
+      );
 
       if (!mounted) return;
       setState(() {
-        _pharmacies = withDistance;
+        _pharmacies = filtered;
         _searchCenter = c;
         _showSearchArea = false;
         if (_selected != null) {
-          _selected = withDistance.cast<Pharmacy?>().firstWhere(
+          _selected = filtered.cast<Pharmacy?>().firstWhere(
                 (p) => p!.id == _selected!.id,
                 orElse: () => null,
               );
@@ -274,7 +265,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     onFavoritesTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => const FavoritesScreen(),
+                          builder: (_) => FavoritesScreen(
+                            userPosition: _userPosition,
+                          ),
                         ),
                       );
                     },
@@ -401,17 +394,29 @@ class _HomeScreenState extends State<HomeScreen> {
               minChildSize: 0.12,
               maxChildSize: 0.85,
               builder: (context, scrollController) {
+                final settings = context.watch<AppSettings>();
                 return _BottomSheet(
                   scrollController: scrollController,
                   loading: _loading,
                   error: _error,
                   pharmacies: _pharmacies,
-                  openOnly: context.watch<AppSettings>().openOnlyFilter,
+                  openOnly: settings.openOnlyFilter,
+                  onDutyOnly: settings.onDutyOnlyFilter,
                   onRefresh: () => _loadPharmacies(forceRefresh: true),
                   onPharmacyTap: _onPharmacyTap,
                   onDirections: _onDirectionsPressed,
                   onOpenOnlyToggle: (val) async {
                     await context.read<AppSettings>().setOpenOnlyFilter(val);
+                    _loadPharmacies();
+                  },
+                  onDutyOnlyToggle: (val) async {
+                    await context.read<AppSettings>().setOnDutyOnlyFilter(val);
+                    _loadPharmacies();
+                  },
+                  onResetFilters: () async {
+                    final appSettings = context.read<AppSettings>();
+                    await appSettings.setOpenOnlyFilter(false);
+                    await appSettings.setOnDutyOnlyFilter(false);
                     _loadPharmacies();
                   },
                   favorites: favorites,
@@ -658,10 +663,13 @@ class _BottomSheet extends StatelessWidget {
   final String? error;
   final List<Pharmacy> pharmacies;
   final bool openOnly;
+  final bool onDutyOnly;
   final VoidCallback onRefresh;
   final void Function(Pharmacy) onPharmacyTap;
   final void Function(Pharmacy) onDirections;
   final ValueChanged<bool> onOpenOnlyToggle;
+  final ValueChanged<bool> onDutyOnlyToggle;
+  final VoidCallback onResetFilters;
   final FavoritesService favorites;
 
   const _BottomSheet({
@@ -670,17 +678,19 @@ class _BottomSheet extends StatelessWidget {
     required this.error,
     required this.pharmacies,
     required this.openOnly,
+    required this.onDutyOnly,
     required this.onRefresh,
     required this.onPharmacyTap,
     required this.onDirections,
     required this.onOpenOnlyToggle,
+    required this.onDutyOnlyToggle,
+    required this.onResetFilters,
     required this.favorites,
   });
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final settings = context.watch<AppSettings>();
     return Container(
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
@@ -700,35 +710,58 @@ class _BottomSheet extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.nearbyPharmacies,
-                        style: Theme.of(context).textTheme.titleMedium,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.nearbyPharmacies,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          if (!loading && error == null)
+                            Text(
+                              l10n.pharmaciesCount(pharmacies.length),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(context).hintColor,
+                                  ),
+                            ),
+                        ],
                       ),
-                      if (!loading && error == null)
-                        Text(
-                          l10n.pharmaciesCount(pharmacies.length),
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: Theme.of(context).hintColor,
-                              ),
-                        ),
+                    ),
+                    IconButton(
+                      tooltip: l10n.refresh,
+                      onPressed: onRefresh,
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      FilterChip(
+                        label: Text(l10n.openOnly),
+                        selected: openOnly,
+                        onSelected: onOpenOnlyToggle,
+                      ),
+                      const SizedBox(width: 8),
+                      FilterChip(
+                        avatar: const Icon(Icons.nightlight_round, size: 16),
+                        label: Text(l10n.onDutyOnly),
+                        selected: onDutyOnly,
+                        onSelected: onDutyOnlyToggle,
+                      ),
                     ],
                   ),
-                ),
-                IconButton(
-                  tooltip: l10n.refresh,
-                  onPressed: onRefresh,
-                  icon: const Icon(Icons.refresh),
-                ),
-                FilterChip(
-                  label: Text(l10n.openOnly),
-                  selected: settings.openOnlyFilter,
-                  onSelected: onOpenOnlyToggle,
                 ),
               ],
             ),
@@ -782,6 +815,7 @@ class _BottomSheet extends StatelessWidget {
       );
     }
     if (pharmacies.isEmpty) {
+      final hasFilter = openOnly || onDutyOnly;
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -795,13 +829,17 @@ class _BottomSheet extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                openOnly ? l10n.noOpenNearby : l10n.noResults,
+                onDutyOnly
+                    ? l10n.noMatchingPharmacies
+                    : openOnly
+                        ? l10n.noOpenNearby
+                        : l10n.noResults,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 12),
-              if (openOnly)
+              if (hasFilter)
                 FilledButton.tonal(
-                  onPressed: () => onOpenOnlyToggle(false),
+                  onPressed: onResetFilters,
                   child: Text(l10n.showAllPharmacies),
                 )
               else

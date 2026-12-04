@@ -102,5 +102,8 @@
     "includeUnknownHours": "Include unknown hours",
     "includeUnknownHoursSubtitle": "When “Open only” is on, also show pharmacies without opening hours",
     "filters": "Filters",
-    "shareFailed": "Could not share"
+    "shareFailed": "Could not share",
+    "onDutyOnly": "On duty",
+    "resetFilters": "Reset filters",
+    "noMatchingPharmacies": "No pharmacies match the active filters."
 }

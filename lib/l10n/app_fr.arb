@@ -102,5 +102,8 @@
     "includeUnknownHours": "Inclure horaires inconnus",
     "includeUnknownHoursSubtitle": "Avec « Ouvertes uniquement », afficher aussi les pharmacies sans horaires",
     "filters": "Filtres",
-    "shareFailed": "Partage impossible"
+    "shareFailed": "Partage impossible",
+    "onDutyOnly": "De garde",
+    "resetFilters": "Réinitialiser les filtres",
+    "noMatchingPharmacies": "Aucune pharmacie ne correspond aux filtres actifs."
 }

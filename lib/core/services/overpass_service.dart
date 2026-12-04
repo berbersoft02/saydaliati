@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../../models/pharmacy.dart';
 import '../config/app_config.dart';
+import '../utils/pharmacy_filter.dart';
 import 'overpass_cache.dart';
 
 /// Client for the OpenStreetMap Overpass API.
@@ -69,30 +70,20 @@ class OverpassService {
     }
 
     // Re-evaluate distances from the request center (cache may be nearby).
-    results = results.map((p) {
-      final d = Pharmacy.haversineDistance(
-        latitude,
-        longitude,
-        p.location.latitude,
-        p.location.longitude,
-      );
-      return p.copyWith(distanceMeters: d);
-    }).toList();
+    results = PharmacyFilter.withDistancesFrom(
+      results,
+      latitude: latitude,
+      longitude: longitude,
+    );
 
-    if (openNow) {
-      results = results.where((p) {
-        if (p.isOpen) return true;
-        if (includeUnknown && p.openStatus == OpenStatus.unknown) return true;
-        return false;
-      }).toList();
-    }
-
-    results.sort((a, b) {
-      final da = a.distanceMeters ?? double.infinity;
-      final db = b.distanceMeters ?? double.infinity;
-      return da.compareTo(db);
-    });
-    return results;
+    return PharmacyFilter.apply(
+      results,
+      PharmacyFilterCriteria(
+        openOnly: openNow,
+        includeUnknownHours: includeUnknown,
+        sortOrder: PharmacySortOrder.distanceOnly,
+      ),
+    );
   }
 
   Future<List<Pharmacy>> _fetchNearby({
@@ -107,24 +98,15 @@ class OverpassService {
     );
 
     final response = await _post(query);
-    final elements = (response['elements'] as List? ?? const [])
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
-
-    return elements
-        .map(
-          (e) => Pharmacy.fromOverpass(
-            e,
-            userLat: latitude,
-            userLng: longitude,
-          ),
-        )
-        .where((p) => p.location.latitude != 0 && p.location.longitude != 0)
-        .toList();
+    return _parseElements(
+      response,
+      userLat: latitude,
+      userLng: longitude,
+    );
   }
 
-  /// Free text search limited to a ~10 km box around the user.
+  /// Free text search across pharmacy names and address/area tags
+  /// limited to a ~11 km box around the user.
   Future<List<Pharmacy>> searchByText(
     String query, {
     double? latitude,
@@ -152,39 +134,59 @@ class OverpassService {
     final north = lat + delta;
     final east = lng + delta;
 
-    final safe = _escape(query);
+    final safe = _escape(query.trim());
     final ql = '''
 [out:json][timeout:25];
 (
-  node["amenity"="pharmacy"]["name"~"$safe",i]($south,$west,$north,$east);
-  way["amenity"="pharmacy"]["name"~"$safe",i]($south,$west,$north,$east);
-  relation["amenity"="pharmacy"]["name"~"$safe",i]($south,$west,$north,$east);
+  nwr["amenity"="pharmacy"]["name"~"$safe",i]($south,$west,$north,$east);
+  nwr["amenity"="pharmacy"]["name:fr"~"$safe",i]($south,$west,$north,$east);
+  nwr["amenity"="pharmacy"]["name:ar"~"$safe",i]($south,$west,$north,$east);
+  nwr["amenity"="pharmacy"]["name:en"~"$safe",i]($south,$west,$north,$east);
+  nwr["amenity"="pharmacy"]["addr:street"~"$safe",i]($south,$west,$north,$east);
+  nwr["amenity"="pharmacy"]["addr:city"~"$safe",i]($south,$west,$north,$east);
+  nwr["amenity"="pharmacy"]["addr:suburb"~"$safe",i]($south,$west,$north,$east);
 );
 out center tags;
 ''';
     final response = await _post(ql);
-    final elements = (response['elements'] as List? ?? const [])
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
-
-    final results = elements
-        .map(
-          (e) => Pharmacy.fromOverpass(
-            e,
-            userLat: latitude,
-            userLng: longitude,
-          ),
-        )
-        .where((p) => p.location.latitude != 0 && p.location.longitude != 0)
-        .toList();
-    results.sort((a, b) {
-      final da = a.distanceMeters ?? double.infinity;
-      final db = b.distanceMeters ?? double.infinity;
-      return da.compareTo(db);
-    });
+    final results = PharmacyFilter.apply(
+      _parseElements(
+        response,
+        userLat: latitude,
+        userLng: longitude,
+      ),
+      const PharmacyFilterCriteria(
+        sortOrder: PharmacySortOrder.distanceOnly,
+      ),
+    );
     _cache.put(key, results);
     return results;
+  }
+
+  List<Pharmacy> _parseElements(
+    Map<String, dynamic> response, {
+    double? userLat,
+    double? userLng,
+  }) {
+    final elements = (response['elements'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e));
+
+    final seen = <String>{};
+    final pharmacies = <Pharmacy>[];
+    for (final e in elements) {
+      final p = Pharmacy.fromOverpass(
+        e,
+        userLat: userLat,
+        userLng: userLng,
+      );
+      if (p.location.latitude == 0 || p.location.longitude == 0) continue;
+      final dedupKey = '${p.osmType}:${p.id}';
+      if (seen.add(dedupKey)) {
+        pharmacies.add(p);
+      }
+    }
+    return pharmacies;
   }
 
   Future<Pharmacy?> getDetails(
@@ -286,6 +288,14 @@ out center tags;
   String _escape(String s) => s
       .replaceAll(r'\', r'\\')
       .replaceAll('"', r'\"')
+      .replaceAll('.', r'\.')
+      .replaceAll('*', r'\*')
+      .replaceAll('+', r'\+')
+      .replaceAll('?', r'\?')
+      .replaceAll('^', r'\^')
+      .replaceAll(r'$', r'\$')
+      .replaceAll('{', r'\{')
+      .replaceAll('}', r'\}')
       .replaceAll('[', '')
       .replaceAll(']', '')
       .replaceAll('(', '')

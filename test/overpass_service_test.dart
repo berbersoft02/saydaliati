@@ -214,6 +214,30 @@ void main() {
       expect(sentQuery!.contains('[Algiers]'), isFalse);
       expect(sentQuery!.contains('(Center)'), isFalse);
       expect(sentQuery!.contains('Pharmacie Algiers Center'), isTrue);
+      expect(sentQuery!.contains('addr:street'), isTrue);
+      expect(sentQuery!.contains('addr:city'), isTrue);
+      expect(sentQuery!.contains('addr:suburb'), isTrue);
+    });
+
+    test('searchByText escapes regex metacharacters and deduplicates elements', () async {
+      String? sentQuery;
+      final mockClient = MockClient((request) async {
+        sentQuery = request.bodyFields['data'];
+        return http.Response(
+          json.encode({
+            'elements': [sampleElements[0], sampleElements[0]],
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final service = OverpassService(client: mockClient);
+      final results = await service.searchByText('Dr. Ben+');
+
+      expect(results.length, 1);
+      expect(sentQuery, isNotNull);
+      expect(sentQuery!.contains(r'Dr\. Ben\+'), isTrue);
     });
 
     test('getDetails queries specific element and returns Pharmacy', () async {
