@@ -95,6 +95,12 @@ class SettingsScreen extends StatelessWidget {
                 context.read<AppSettings>().setOnDutyOnlyFilter(v),
           ),
           SwitchListTile(
+            title: Text(l10n.wheelchairAccess),
+            value: settings.wheelchairOnlyFilter,
+            onChanged: (v) =>
+                context.read<AppSettings>().setWheelchairOnlyFilter(v),
+          ),
+          SwitchListTile(
             title: Text(l10n.includeUnknownHours),
             subtitle: Text(l10n.includeUnknownHoursSubtitle),
             value: settings.includeUnknownWhenOpenOnly,

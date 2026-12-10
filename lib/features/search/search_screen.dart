@@ -12,6 +12,7 @@ import '../../core/utils/pharmacy_filter.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/pharmacy.dart';
 import '../../widgets/pharmacy_card.dart';
+import '../../widgets/pharmacy_filter_chips.dart';
 import '../pharmacy_details/pharmacy_details_screen.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -33,6 +34,7 @@ class _SearchScreenState extends State<SearchScreen> {
   int _searchRequestId = 0;
   bool _openOnly = false;
   bool _onDutyOnly = false;
+  bool _wheelchairOnly = false;
 
   @override
   void dispose() {
@@ -210,6 +212,7 @@ class _SearchScreenState extends State<SearchScreen> {
         openOnly: _openOnly,
         includeUnknownHours: settings.includeUnknownWhenOpenOnly,
         onDutyOnly: _onDutyOnly,
+        wheelchairAccessibleOnly: _wheelchairOnly,
       ),
     );
 
@@ -217,24 +220,13 @@ class _SearchScreenState extends State<SearchScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                FilterChip(
-                  label: Text(l10n.openOnly),
-                  selected: _openOnly,
-                  onSelected: (v) => setState(() => _openOnly = v),
-                ),
-                const SizedBox(width: 8),
-                FilterChip(
-                  avatar: const Icon(Icons.nightlight_round, size: 16),
-                  label: Text(l10n.onDutyOnly),
-                  selected: _onDutyOnly,
-                  onSelected: (v) => setState(() => _onDutyOnly = v),
-                ),
-              ],
-            ),
+          child: PharmacyFilterChips(
+            openOnly: _openOnly,
+            onDutyOnly: _onDutyOnly,
+            wheelchairOnly: _wheelchairOnly,
+            onOpenOnlyChanged: (v) => setState(() => _openOnly = v),
+            onOnDutyOnlyChanged: (v) => setState(() => _onDutyOnly = v),
+            onWheelchairOnlyChanged: (v) => setState(() => _wheelchairOnly = v),
           ),
         ),
         Expanded(
@@ -254,6 +246,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           onPressed: () => setState(() {
                             _openOnly = false;
                             _onDutyOnly = false;
+                            _wheelchairOnly = false;
                           }),
                           child: Text(l10n.resetFilters),
                         ),

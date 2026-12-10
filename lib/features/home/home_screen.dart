@@ -15,6 +15,7 @@ import '../../core/utils/pharmacy_filter.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/pharmacy.dart';
 import '../../widgets/pharmacy_card.dart';
+import '../../widgets/pharmacy_filter_chips.dart';
 import '../favorites/favorites_screen.dart';
 import '../pharmacy_details/pharmacy_details_screen.dart';
 import '../search/search_screen.dart';
@@ -35,6 +36,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Position? _userPosition;
   LatLng? _searchCenter;
+  List<Pharmacy> _rawPharmacies = [];
   List<Pharmacy> _pharmacies = [];
   Pharmacy? _selected;
   bool _loading = true;
@@ -43,6 +45,8 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _locationWarning;
   bool _showSearchArea = false;
   double _mapZoom = 14;
+  int _loadRequestId = 0;
+  int? _lastFetchedRadius;
 
   @override
   void initState() {
@@ -72,6 +76,33 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  List<Pharmacy> _filterPharmacies(List<Pharmacy> source, AppSettings settings) {
+    return PharmacyFilter.apply(
+      source,
+      PharmacyFilterCriteria(
+        openOnly: settings.openOnlyFilter,
+        includeUnknownHours: settings.includeUnknownWhenOpenOnly,
+        onDutyOnly: settings.onDutyOnlyFilter,
+        wheelchairAccessibleOnly: settings.wheelchairOnlyFilter,
+        sortOrder: PharmacySortOrder.openFirstThenDistance,
+      ),
+    );
+  }
+
+  void _applyFilters() {
+    final settings = context.read<AppSettings>();
+    final filtered = _filterPharmacies(_rawPharmacies, settings);
+    setState(() {
+      _pharmacies = filtered;
+      if (_selected != null) {
+        _selected = filtered.cast<Pharmacy?>().firstWhere(
+              (p) => p!.id == _selected!.id,
+              orElse: () => null,
+            );
+      }
+    });
+  }
+
   Future<void> _loadPharmacies({LatLng? center, bool forceRefresh = false}) async {
     final pos = _userPosition;
     final c = center ??
@@ -79,7 +110,9 @@ class _HomeScreenState extends State<HomeScreen> {
         (pos != null ? LatLng(pos.latitude, pos.longitude) : null);
     if (c == null) return;
 
+    final requestId = ++_loadRequestId;
     final settings = context.read<AppSettings>();
+    final requestedRadius = settings.searchRadiusMeters;
     setState(() {
       _error = null;
       if (center != null) _searchingArea = true;
@@ -89,9 +122,11 @@ class _HomeScreenState extends State<HomeScreen> {
       final results = await _overpassService.searchNearby(
         latitude: c.latitude,
         longitude: c.longitude,
-        radiusMeters: settings.searchRadiusMeters,
+        radiusMeters: requestedRadius,
         forceRefresh: forceRefresh,
       );
+
+      if (!mounted || requestId != _loadRequestId) return;
 
       // Recompute distance from real user position when searching another area.
       final withDistance = pos == null
@@ -102,19 +137,12 @@ class _HomeScreenState extends State<HomeScreen> {
               longitude: pos.longitude,
             );
 
-      final filtered = PharmacyFilter.apply(
-        withDistance,
-        PharmacyFilterCriteria(
-          openOnly: settings.openOnlyFilter,
-          includeUnknownHours: settings.includeUnknownWhenOpenOnly,
-          onDutyOnly: settings.onDutyOnlyFilter,
-          sortOrder: PharmacySortOrder.openFirstThenDistance,
-        ),
-      );
+      final filtered = _filterPharmacies(withDistance, settings);
 
-      if (!mounted) return;
       setState(() {
+        _rawPharmacies = withDistance;
         _pharmacies = filtered;
+        _lastFetchedRadius = requestedRadius;
         _searchCenter = c;
         _showSearchArea = false;
         if (_selected != null) {
@@ -125,9 +153,10 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (!mounted || requestId != _loadRequestId) return;
+      setState(() => _error = e.toString());
     } finally {
-      if (mounted) {
+      if (mounted && requestId == _loadRequestId) {
         setState(() {
           _loading = false;
           _searchingArea = false;
@@ -252,15 +281,24 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                       );
-                      if (mounted) _loadPharmacies();
+                      if (mounted && _rawPharmacies.isEmpty) {
+                        _loadPharmacies();
+                      }
                     },
                     onSettingsTap: () async {
+                      final appSettings = context.read<AppSettings>();
                       await Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => const SettingsScreen(),
                         ),
                       );
-                      if (mounted) _loadPharmacies();
+                      if (!mounted) return;
+                      if (appSettings.searchRadiusMeters !=
+                          _lastFetchedRadius) {
+                        _loadPharmacies();
+                      } else {
+                        _applyFilters();
+                      }
                     },
                     onFavoritesTap: () {
                       Navigator.of(context).push(
@@ -402,22 +440,30 @@ class _HomeScreenState extends State<HomeScreen> {
                   pharmacies: _pharmacies,
                   openOnly: settings.openOnlyFilter,
                   onDutyOnly: settings.onDutyOnlyFilter,
+                  wheelchairOnly: settings.wheelchairOnlyFilter,
                   onRefresh: () => _loadPharmacies(forceRefresh: true),
                   onPharmacyTap: _onPharmacyTap,
                   onDirections: _onDirectionsPressed,
                   onOpenOnlyToggle: (val) async {
                     await context.read<AppSettings>().setOpenOnlyFilter(val);
-                    _loadPharmacies();
+                    if (mounted) _applyFilters();
                   },
                   onDutyOnlyToggle: (val) async {
                     await context.read<AppSettings>().setOnDutyOnlyFilter(val);
-                    _loadPharmacies();
+                    if (mounted) _applyFilters();
+                  },
+                  onWheelchairOnlyToggle: (val) async {
+                    await context
+                        .read<AppSettings>()
+                        .setWheelchairOnlyFilter(val);
+                    if (mounted) _applyFilters();
                   },
                   onResetFilters: () async {
                     final appSettings = context.read<AppSettings>();
                     await appSettings.setOpenOnlyFilter(false);
                     await appSettings.setOnDutyOnlyFilter(false);
-                    _loadPharmacies();
+                    await appSettings.setWheelchairOnlyFilter(false);
+                    if (mounted) _applyFilters();
                   },
                   favorites: favorites,
                 );
@@ -664,11 +710,13 @@ class _BottomSheet extends StatelessWidget {
   final List<Pharmacy> pharmacies;
   final bool openOnly;
   final bool onDutyOnly;
-  final VoidCallback onRefresh;
+  final bool wheelchairOnly;
+  final Future<void> Function() onRefresh;
   final void Function(Pharmacy) onPharmacyTap;
   final void Function(Pharmacy) onDirections;
   final ValueChanged<bool> onOpenOnlyToggle;
   final ValueChanged<bool> onDutyOnlyToggle;
+  final ValueChanged<bool> onWheelchairOnlyToggle;
   final VoidCallback onResetFilters;
   final FavoritesService favorites;
 
@@ -679,11 +727,13 @@ class _BottomSheet extends StatelessWidget {
     required this.pharmacies,
     required this.openOnly,
     required this.onDutyOnly,
+    required this.wheelchairOnly,
     required this.onRefresh,
     required this.onPharmacyTap,
     required this.onDirections,
     required this.onOpenOnlyToggle,
     required this.onDutyOnlyToggle,
+    required this.onWheelchairOnlyToggle,
     required this.onResetFilters,
     required this.favorites,
   });
@@ -744,24 +794,13 @@ class _BottomSheet extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 6),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      FilterChip(
-                        label: Text(l10n.openOnly),
-                        selected: openOnly,
-                        onSelected: onOpenOnlyToggle,
-                      ),
-                      const SizedBox(width: 8),
-                      FilterChip(
-                        avatar: const Icon(Icons.nightlight_round, size: 16),
-                        label: Text(l10n.onDutyOnly),
-                        selected: onDutyOnly,
-                        onSelected: onDutyOnlyToggle,
-                      ),
-                    ],
-                  ),
+                PharmacyFilterChips(
+                  openOnly: openOnly,
+                  onDutyOnly: onDutyOnly,
+                  wheelchairOnly: wheelchairOnly,
+                  onOpenOnlyChanged: onOpenOnlyToggle,
+                  onOnDutyOnlyChanged: onDutyOnlyToggle,
+                  onWheelchairOnlyChanged: onWheelchairOnlyToggle,
                 ),
               ],
             ),
@@ -815,7 +854,7 @@ class _BottomSheet extends StatelessWidget {
       );
     }
     if (pharmacies.isEmpty) {
-      final hasFilter = openOnly || onDutyOnly;
+      final hasFilter = openOnly || onDutyOnly || wheelchairOnly;
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -829,7 +868,7 @@ class _BottomSheet extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                onDutyOnly
+                (onDutyOnly || wheelchairOnly)
                     ? l10n.noMatchingPharmacies
                     : openOnly
                         ? l10n.noOpenNearby
@@ -854,11 +893,7 @@ class _BottomSheet extends StatelessWidget {
       );
     }
     return RefreshIndicator(
-      onRefresh: () async {
-        onRefresh();
-        // Give Overpass a moment; list rebuilds via setState in parent.
-        await Future<void>.delayed(const Duration(milliseconds: 400));
-      },
+      onRefresh: onRefresh,
       child: ListView.builder(
         controller: scrollController,
         itemCount: pharmacies.length,
