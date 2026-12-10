@@ -17,6 +17,7 @@ void main() {
       expect(settings.locale, const Locale('fr'));
       expect(settings.openOnlyFilter, isFalse);
       expect(settings.onDutyOnlyFilter, isFalse);
+      expect(settings.wheelchairOnlyFilter, isFalse);
       expect(settings.includeUnknownWhenOpenOnly, isFalse);
       expect(settings.themeMode, ThemeMode.system);
       expect(settings.searchRadiusMeters, AppConfig.searchRadiusMeters);
@@ -26,6 +27,7 @@ void main() {
       SharedPreferences.setMockInitialValues({
         'locale': 'ar',
         'open_only': true,
+        'wheelchair_only': true,
         'include_unknown_open': true,
         'theme_mode': 'dark',
         'search_radius_m': 10000,
@@ -37,6 +39,7 @@ void main() {
       expect(settings.isLoaded, isTrue);
       expect(settings.locale, const Locale('ar'));
       expect(settings.openOnlyFilter, isTrue);
+      expect(settings.wheelchairOnlyFilter, isTrue);
       expect(settings.includeUnknownWhenOpenOnly, isTrue);
       expect(settings.themeMode, ThemeMode.dark);
       expect(settings.searchRadiusMeters, 10000);
@@ -102,6 +105,23 @@ void main() {
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool('on_duty_only'), isTrue);
+    });
+
+    test('setWheelchairOnlyFilter updates state, persists, and notifies listeners', () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = AppSettings();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      var notified = false;
+      settings.addListener(() => notified = true);
+
+      await settings.setWheelchairOnlyFilter(true);
+
+      expect(settings.wheelchairOnlyFilter, isTrue);
+      expect(notified, isTrue);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('wheelchair_only'), isTrue);
     });
 
     test('setIncludeUnknownWhenOpenOnly updates state, persists, and notifies listeners', () async {
