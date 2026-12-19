@@ -182,4 +182,99 @@ void main() {
       );
     });
   });
+
+  group('OpeningHoursService.nextTransition', () {
+    test('returns null for 24/7, closed/off, empty, and unknown specs', () {
+      expect(service.nextTransition('24/7', at: wedMorning), isNull);
+      expect(service.nextTransition('closed', at: wedMorning), isNull);
+      expect(service.nextTransition('off', at: wedMorning), isNull);
+      expect(service.nextTransition(null, at: wedMorning), isNull);
+      expect(service.nextTransition('', at: wedMorning), isNull);
+      expect(
+        service.nextTransition('Mo-Fr sunrise-sunset', at: wedMorning),
+        isNull,
+      );
+      expect(
+        service.nextTransition('Mo-Su 00:00-00:00', at: wedMorning),
+        isNull,
+      );
+      expect(
+        service.nextTransition('Mo-Su 00:00-24:00', at: wedMorning),
+        isNull,
+      );
+    });
+
+    test('returns closing time today when currently open', () {
+      final t = service.nextTransition('Mo-Fr 08:00-20:00', at: wedMorning);
+      expect(t, isNotNull);
+      expect(t!.isOpening, isFalse);
+      expect(t.dayOffset, 0);
+      expect(t.weekday, DateTime.wednesday);
+      expect(t.formattedTime, '20:00');
+    });
+
+    test('merges contiguous intervals when computing closing time', () {
+      final t = service.nextTransition(
+        'Mo-Fr 08:00-12:00,12:00-18:30',
+        at: wedMorning,
+      );
+      expect(t, isNotNull);
+      expect(t!.isOpening, isFalse);
+      expect(t.formattedTime, '18:30');
+    });
+
+    test('returns afternoon opening during lunch break', () {
+      final lunch = DateTime(2026, 7, 15, 13, 0);
+      final t = service.nextTransition(
+        'Mo-Fr 08:00-12:00,14:00-18:00',
+        at: lunch,
+      );
+      expect(t, isNotNull);
+      expect(t!.isOpening, isTrue);
+      expect(t.dayOffset, 0);
+      expect(t.weekday, DateTime.wednesday);
+      expect(t.formattedTime, '14:00');
+    });
+
+    test('skips closed days when finding next opening day', () {
+      final satNight = DateTime(2026, 7, 18, 21, 0);
+      final t = service.nextTransition(
+        'Mo-Sa 08:00-20:00; Su off',
+        at: satNight,
+      );
+      expect(t, isNotNull);
+      expect(t!.isOpening, isTrue);
+      expect(t.dayOffset, 2);
+      expect(t.weekday, DateTime.monday);
+      expect(t.formattedTime, '08:00');
+    });
+
+    test('handles overnight opening and closing transitions', () {
+      final late = DateTime(2026, 7, 15, 23, 30);
+      final tLate = service.nextTransition('Mo-Su 22:00-02:00', at: late);
+      expect(tLate, isNotNull);
+      expect(tLate!.isOpening, isFalse);
+      expect(tLate.dayOffset, 1);
+      expect(tLate.weekday, DateTime.thursday);
+      expect(tLate.formattedTime, '02:00');
+
+      final early = DateTime(2026, 7, 16, 1, 0);
+      final tEarly = service.nextTransition('Mo-Su 22:00-02:00', at: early);
+      expect(tEarly, isNotNull);
+      expect(tEarly!.isOpening, isFalse);
+      expect(tEarly.dayOffset, 0);
+      expect(tEarly.weekday, DateTime.thursday);
+      expect(tEarly.formattedTime, '02:00');
+
+      final afternoon = DateTime(2026, 7, 15, 15, 0);
+      final tAfternoon = service.nextTransition(
+        'Mo-Su 22:00-02:00',
+        at: afternoon,
+      );
+      expect(tAfternoon, isNotNull);
+      expect(tAfternoon!.isOpening, isTrue);
+      expect(tAfternoon.dayOffset, 0);
+      expect(tAfternoon.formattedTime, '22:00');
+    });
+  });
 }

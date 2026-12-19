@@ -105,5 +105,34 @@
     "shareFailed": "تعذّرت المشاركة",
     "onDutyOnly": "المناوبة",
     "resetFilters": "إعادة ضبط الفلاتر",
-    "noMatchingPharmacies": "لا توجد صيدليات تطابق عوامل التصفية المحددة."
+    "noMatchingPharmacies": "لا توجد صيدليات تطابق عوامل التصفية المحددة.",
+    "closesAt": "تغلق في {time}",
+    "@closesAt": {
+        "placeholders": {
+            "time": {"type": "String"}
+        }
+    },
+    "opensAt": "تفتح في {time}",
+    "@opensAt": {
+        "placeholders": {
+            "time": {"type": "String"}
+        }
+    },
+    "opensDayAt": "تفتح {day} في {time}",
+    "@opensDayAt": {
+        "placeholders": {
+            "day": {"type": "String"},
+            "time": {"type": "String"}
+        }
+    },
+    "weekdayMon": "الإثنين",
+    "weekdayTue": "الثلاثاء",
+    "weekdayWed": "الأربعاء",
+    "weekdayThu": "الخميس",
+    "weekdayFri": "الجمعة",
+    "weekdaySat": "السبت",
+    "weekdaySun": "الأحد",
+    "sortOrder": "ترتيب العرض",
+    "sortOpenFirst": "المفتوحة أولاً",
+    "sortNearestFirst": "الأقرب أولاً"
 }

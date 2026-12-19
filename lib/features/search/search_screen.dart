@@ -213,6 +213,7 @@ class _SearchScreenState extends State<SearchScreen> {
         includeUnknownHours: settings.includeUnknownWhenOpenOnly,
         onDutyOnly: _onDutyOnly,
         wheelchairAccessibleOnly: _wheelchairOnly,
+        sortOrder: settings.sortOrder,
       ),
     );
 
@@ -224,9 +225,12 @@ class _SearchScreenState extends State<SearchScreen> {
             openOnly: _openOnly,
             onDutyOnly: _onDutyOnly,
             wheelchairOnly: _wheelchairOnly,
+            sortOrder: settings.sortOrder,
             onOpenOnlyChanged: (v) => setState(() => _openOnly = v),
             onOnDutyOnlyChanged: (v) => setState(() => _onDutyOnly = v),
             onWheelchairOnlyChanged: (v) => setState(() => _wheelchairOnly = v),
+            onSortOrderChanged: (order) =>
+                context.read<AppSettings>().setSortOrder(order),
           ),
         ),
         Expanded(

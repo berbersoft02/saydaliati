@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
+import '../utils/pharmacy_filter.dart';
 
 /// Persists user preferences and broadcasts changes.
 class AppSettings extends ChangeNotifier {
@@ -10,6 +11,7 @@ class AppSettings extends ChangeNotifier {
   static const _kOnDutyOnly = 'on_duty_only';
   static const _kWheelchairOnly = 'wheelchair_only';
   static const _kIncludeUnknown = 'include_unknown_open';
+  static const _kSortOrder = 'sort_order';
   static const _kThemeMode = 'theme_mode';
   static const _kRadius = 'search_radius_m';
 
@@ -18,6 +20,7 @@ class AppSettings extends ChangeNotifier {
   bool _onDutyOnlyFilter = false;
   bool _wheelchairOnlyFilter = false;
   bool _includeUnknownWhenOpenOnly = false;
+  PharmacySortOrder _sortOrder = PharmacySortOrder.openFirstThenDistance;
   ThemeMode _themeMode = ThemeMode.system;
   int _searchRadiusMeters = AppConfig.searchRadiusMeters;
   bool _loaded = false;
@@ -27,6 +30,7 @@ class AppSettings extends ChangeNotifier {
   bool get onDutyOnlyFilter => _onDutyOnlyFilter;
   bool get wheelchairOnlyFilter => _wheelchairOnlyFilter;
   bool get includeUnknownWhenOpenOnly => _includeUnknownWhenOpenOnly;
+  PharmacySortOrder get sortOrder => _sortOrder;
   ThemeMode get themeMode => _themeMode;
   int get searchRadiusMeters => _searchRadiusMeters;
   bool get isLoaded => _loaded;
@@ -45,6 +49,11 @@ class AppSettings extends ChangeNotifier {
     _onDutyOnlyFilter = prefs.getBool(_kOnDutyOnly) ?? false;
     _wheelchairOnlyFilter = prefs.getBool(_kWheelchairOnly) ?? false;
     _includeUnknownWhenOpenOnly = prefs.getBool(_kIncludeUnknown) ?? false;
+    final sort = prefs.getString(_kSortOrder);
+    _sortOrder = switch (sort) {
+      'distance' => PharmacySortOrder.distanceOnly,
+      _ => PharmacySortOrder.openFirstThenDistance,
+    };
     final theme = prefs.getString(_kThemeMode);
     _themeMode = switch (theme) {
       'light' => ThemeMode.light,
@@ -93,6 +102,17 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kIncludeUnknown, value);
+  }
+
+  Future<void> setSortOrder(PharmacySortOrder order) async {
+    _sortOrder = order;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    final value = switch (order) {
+      PharmacySortOrder.openFirstThenDistance => 'open_first',
+      PharmacySortOrder.distanceOnly => 'distance',
+    };
+    await prefs.setString(_kSortOrder, value);
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {

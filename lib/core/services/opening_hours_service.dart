@@ -13,6 +13,11 @@
 class OpeningHoursService {
   const OpeningHoursService();
 
+  static final _dayRuleRegex = RegExp(
+    r'^((?:(?:mo|tu|we|th|fr|sa|su)(?:-(?:mo|tu|we|th|fr|sa|su))?(?:,\s*)?)+|ph|weekdays|weekends)\s*(.*)$',
+    caseSensitive: false,
+  );
+
   /// Evaluate [spec] at [at] (local time of the device).
   OpenEvaluation evaluate(String? spec, {DateTime? at}) {
     final now = at ?? DateTime.now();
@@ -30,11 +35,7 @@ class OpeningHoursService {
 
     // Split on ';' into independent rules. Last matching day rule wins
     // for "off" overrides (e.g. Mo-Sa ...; Su off).
-    final rules = raw
-        .split(';')
-        .map((r) => r.trim())
-        .where((r) => r.isNotEmpty)
-        .toList();
+    final rules = _splitRules(raw);
 
     if (rules.isEmpty) return OpenEvaluation.unknown;
 
@@ -84,6 +85,203 @@ class OpeningHoursService {
     return e == OpenEvaluation.open || e == OpenEvaluation.alwaysOpen;
   }
 
+  /// Computes the next open/close transition from [spec] relative to [at].
+  ///
+  /// Returns `null` for `24/7`, static `closed`/`off`, `null`/empty specs,
+  /// or unparseable syntax.
+  OpeningTransition? nextTransition(String? spec, {DateTime? at}) {
+    final now = at ?? DateTime.now();
+    final eval = evaluate(spec, at: now);
+    if (eval == OpenEvaluation.alwaysOpen || eval == OpenEvaluation.unknown) {
+      return null;
+    }
+
+    final rules = _splitRules(spec!.trim());
+    if (rules.isEmpty) return null;
+
+    final todayRanges = _effectiveRangesForWeekday(rules, now.weekday);
+    if (todayRanges == null) return null;
+
+    final nowMinutes = now.hour * 60 + now.minute;
+
+    if (eval == OpenEvaluation.open) {
+      // Check overnight early-morning tail first (e.g. 22:00-02:00 at 01:00).
+      for (final r in todayRanges) {
+        if (r.end < r.start && nowMinutes < r.end) {
+          return OpeningTransition(
+            isOpening: false,
+            weekday: now.weekday,
+            dayOffset: 0,
+            minuteOfDay: r.end,
+          );
+        }
+      }
+
+      // Check overnight opening side (e.g. 22:00-02:00 at 23:30).
+      for (final r in todayRanges) {
+        if (r.end < r.start && nowMinutes >= r.start) {
+          final tomorrow = now.add(const Duration(days: 1));
+          return OpeningTransition(
+            isOpening: false,
+            weekday: tomorrow.weekday,
+            dayOffset: 1,
+            minuteOfDay: r.end,
+          );
+        }
+      }
+
+      // Merge contiguous/overlapping same-day ranges (e.g. 08:00-12:00,12:00-18:00).
+      final sameDay = _mergeSameDayRanges(todayRanges);
+      for (final r in sameDay) {
+        if (nowMinutes >= r.start && nowMinutes < r.end) {
+          if (r.end == 1440) {
+            return _findContinuousClosing(rules, now);
+          }
+          return OpeningTransition(
+            isOpening: false,
+            weekday: now.weekday,
+            dayOffset: 0,
+            minuteOfDay: r.end,
+          );
+        }
+      }
+      return null;
+    }
+
+    // Currently closed: find the next non-empty interval starting later today
+    // or in the upcoming 7 days.
+    final todayOpenings = _validOpeningRanges(todayRanges);
+    for (final r in todayOpenings) {
+      if (r.start > nowMinutes) {
+        return OpeningTransition(
+          isOpening: true,
+          weekday: now.weekday,
+          dayOffset: 0,
+          minuteOfDay: r.start,
+        );
+      }
+    }
+
+    for (var offset = 1; offset <= 7; offset++) {
+      final date = now.add(Duration(days: offset));
+      final ranges = _effectiveRangesForWeekday(rules, date.weekday);
+      if (ranges == null) continue;
+      final openings = _validOpeningRanges(ranges);
+      if (openings.isNotEmpty) {
+        return OpeningTransition(
+          isOpening: true,
+          weekday: date.weekday,
+          dayOffset: offset,
+          minuteOfDay: openings.first.start,
+        );
+      }
+    }
+    return null;
+  }
+
+  List<String> _splitRules(String raw) {
+    return raw
+        .split(';')
+        .map((r) => r.trim())
+        .where((r) => r.isNotEmpty)
+        .toList();
+  }
+
+  OpeningTransition? _findContinuousClosing(List<String> rules, DateTime now) {
+    for (var offset = 1; offset <= 7; offset++) {
+      final date = now.add(Duration(days: offset));
+      final ranges = _effectiveRangesForWeekday(rules, date.weekday);
+      if (ranges == null) return null;
+      final merged = _mergeSameDayRanges(ranges);
+      if (merged.isEmpty || merged.first.start != 0) {
+        return OpeningTransition(
+          isOpening: false,
+          weekday: date.weekday,
+          dayOffset: offset,
+          minuteOfDay: 0,
+        );
+      }
+      if (merged.first.end < 1440) {
+        return OpeningTransition(
+          isOpening: false,
+          weekday: date.weekday,
+          dayOffset: offset,
+          minuteOfDay: merged.first.end,
+        );
+      }
+    }
+    return null;
+  }
+
+  List<_TimeRange>? _effectiveRangesForWeekday(
+    List<String> rules,
+    int weekday,
+  ) {
+    List<_TimeRange>? effective;
+    for (final rule in rules) {
+      final r = rule.trim();
+      if (r.isEmpty) continue;
+      if (r.toLowerCase() == '24/7') {
+        effective = const [_TimeRange(0, 1440)];
+        continue;
+      }
+
+      final dayMatch = _dayRuleRegex.firstMatch(r);
+
+      if (dayMatch == null) {
+        final times = _parseTimeRanges(r);
+        if (times == null) return null;
+        effective = times;
+        continue;
+      }
+
+      final dayPart = dayMatch.group(1)!.trim();
+      final rest = dayMatch.group(2)!.trim();
+      if (!_dayApplies(dayPart, weekday)) continue;
+
+      if (rest.isEmpty) return null;
+      final restLower = rest.toLowerCase();
+      if (restLower == 'off' || restLower == 'closed') {
+        effective = const [];
+        continue;
+      }
+
+      final times = _parseTimeRanges(rest);
+      if (times == null) return null;
+      effective = times;
+    }
+
+    if (effective == null) {
+      return rules.any(_ruleHasDayToken) ? const [] : null;
+    }
+    return effective;
+  }
+
+  List<_TimeRange> _mergeSameDayRanges(List<_TimeRange> ranges) {
+    final sorted = ranges.where((r) => r.end > r.start).toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+    if (sorted.isEmpty) return const [];
+    final merged = <_TimeRange>[sorted.first];
+    for (var i = 1; i < sorted.length; i++) {
+      final cur = sorted[i];
+      final last = merged.last;
+      if (cur.start <= last.end) {
+        merged[merged.length - 1] = _TimeRange(
+          last.start,
+          cur.end > last.end ? cur.end : last.end,
+        );
+      } else {
+        merged.add(cur);
+      }
+    }
+    return merged;
+  }
+
+  List<_TimeRange> _validOpeningRanges(List<_TimeRange> ranges) {
+    return ranges.where((r) => r.start != r.end).toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+  }
+
   _RuleResult? _evaluateRule(String rule, DateTime now) {
     var r = rule.trim();
     if (r.isEmpty) return null;
@@ -96,10 +294,7 @@ class OpeningHoursService {
     // Day part + optional time part
     // Examples: "Mo-Fr 08:00-20:00", "Su off", "Sa 09:00-13:00"
     // Extract days token(s) at the start.
-    final dayMatch = RegExp(
-      r'^((?:(?:mo|tu|we|th|fr|sa|su)(?:-(?:mo|tu|we|th|fr|sa|su))?(?:,\s*)?)+|ph|weekdays|weekends)\s*(.*)$',
-      caseSensitive: false,
-    ).firstMatch(r);
+    final dayMatch = _dayRuleRegex.firstMatch(r);
 
     if (dayMatch == null) {
       // Time-only rule like "08:00-20:00" → every day
@@ -267,6 +462,36 @@ enum OpenEvaluation {
   closed,
   alwaysOpen,
   unknown,
+}
+
+/// Next scheduled opening or closing boundary derived from OSM `opening_hours`.
+class OpeningTransition {
+  /// True when currently closed and opening next; false when open and closing next.
+  final bool isOpening;
+
+  /// ISO weekday (`DateTime.monday`..`DateTime.sunday`) of the transition.
+  final int weekday;
+
+  /// Days from the reference timestamp (`0` = today, `1` = tomorrow, etc.).
+  final int dayOffset;
+
+  /// Minutes since midnight on the transition day (`0..1439`).
+  final int minuteOfDay;
+
+  const OpeningTransition({
+    required this.isOpening,
+    required this.weekday,
+    required this.dayOffset,
+    required this.minuteOfDay,
+  });
+
+  /// 24-hour clock string such as `08:00` or `20:30`.
+  String get formattedTime {
+    final normalized = minuteOfDay % 1440;
+    final h = (normalized ~/ 60).toString().padLeft(2, '0');
+    final m = (normalized % 60).toString().padLeft(2, '0');
+    return '$h:$m';
+  }
 }
 
 class _RuleResult {

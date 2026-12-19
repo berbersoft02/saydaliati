@@ -3,14 +3,17 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:saydaliati/core/services/favorites_service.dart';
 import 'package:saydaliati/core/state/app_settings.dart';
+import 'package:saydaliati/core/utils/pharmacy_filter.dart';
 import 'package:saydaliati/features/favorites/favorites_screen.dart';
 import 'package:saydaliati/features/settings/settings_screen.dart';
 import 'package:saydaliati/l10n/app_localizations.dart';
 import 'package:saydaliati/models/pharmacy.dart';
+import 'package:saydaliati/widgets/pharmacy_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Widget _wrapWithProviders({
@@ -128,6 +131,60 @@ void main() {
       expect(find.text('Pharmacie 24h Accessible'), findsOneWidget);
       expect(find.text('Pharmacie De Garde'), findsOneWidget);
     });
+
+    testWidgets('toggling sort chip switches between open-first and nearest-first',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'favorites_v1': json.encode([
+          p24hAccessible.toJson(),
+          pOnDutyNotAccessible.toJson(),
+        ]),
+      });
+      final settings = AppSettings();
+      final favorites = FavoritesService();
+      await favorites.load();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+
+      // Position right next to pOnDutyNotAccessible (36.745, 3.040).
+      final userPos = Position(
+        latitude: 36.745,
+        longitude: 3.040,
+        timestamp: DateTime(2026, 7, 15, 10, 0),
+        accuracy: 10,
+        altitude: 0,
+        altitudeAccuracy: 0,
+        heading: 0,
+        headingAccuracy: 0,
+        speed: 0,
+        speedAccuracy: 0,
+      );
+
+      await tester.pumpWidget(
+        _wrapWithProviders(
+          child: FavoritesScreen(userPosition: userPos),
+          settings: settings,
+          favorites: favorites,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open-first puts 24/7 pharmacy above closed pharmacy.
+      expect(find.text('Open first'), findsOneWidget);
+      final cardsBefore =
+          tester.widgetList<PharmacyCard>(find.byType(PharmacyCard)).toList();
+      expect(cardsBefore.first.pharmacy.id, '1');
+
+      await tester.tap(find.text('Open first'));
+      await tester.pumpAndSettle();
+
+      expect(settings.sortOrder, PharmacySortOrder.distanceOnly);
+      expect(find.text('Nearest first'), findsOneWidget);
+      final cardsAfter =
+          tester.widgetList<PharmacyCard>(find.byType(PharmacyCard)).toList();
+      expect(cardsAfter.first.pharmacy.id, '2');
+    });
   });
 
   group('SettingsScreen widget tests', () {
@@ -161,6 +218,120 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(settings.wheelchairOnlyFilter, isTrue);
+    });
+
+    testWidgets('selecting Nearest first updates AppSettings sortOrder',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = AppSettings();
+      final favorites = FavoritesService();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+
+      await tester.pumpWidget(
+        _wrapWithProviders(
+          child: const SettingsScreen(),
+          settings: settings,
+          favorites: favorites,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final nearestBtn = find.text('Nearest first');
+      await tester.scrollUntilVisible(nearestBtn, 200);
+      await tester.tap(nearestBtn);
+      await tester.pumpAndSettle();
+
+      expect(settings.sortOrder, PharmacySortOrder.distanceOnly);
+    });
+  });
+
+  group('PharmacyCard transitionLabel', () {
+    testWidgets('formats open and closed transition hints in EN and FR',
+        (tester) async {
+      const scheduled = Pharmacy(
+        id: '3',
+        name: 'Pharmacie Horaire',
+        address: 'Alger',
+        location: LatLng(36.754, 3.059),
+        openingHoursRaw: 'Mo-Sa 08:00-20:00; Su off',
+      );
+      final wedMorning = DateTime(2026, 7, 15, 10, 30);
+      final lunchBreak = DateTime(2026, 7, 15, 13, 0);
+      const split = Pharmacy(
+        id: '4',
+        name: 'Pharmacie Midi',
+        address: 'Alger',
+        location: LatLng(36.754, 3.059),
+        openingHoursRaw: 'Mo-Fr 08:00-12:00,14:00-18:00',
+      );
+      final sunAfternoon = DateTime(2026, 7, 19, 14, 0);
+
+      late AppLocalizations enL10n;
+      late AppLocalizations frL10n;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: const [Locale('en'), Locale('fr'), Locale('ar')],
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Builder(
+            builder: (context) {
+              enL10n = AppLocalizations.of(context);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        PharmacyCard.transitionLabel(scheduled, enL10n, at: wedMorning),
+        'Closes at 20:00',
+      );
+      expect(
+        PharmacyCard.transitionLabel(split, enL10n, at: lunchBreak),
+        'Opens at 14:00',
+      );
+      expect(
+        PharmacyCard.transitionLabel(scheduled, enL10n, at: sunAfternoon),
+        'Opens Mon at 08:00',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('fr'),
+          supportedLocales: const [Locale('en'), Locale('fr'), Locale('ar')],
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Builder(
+            builder: (context) {
+              frL10n = AppLocalizations.of(context);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        PharmacyCard.transitionLabel(scheduled, frL10n, at: wedMorning),
+        'Ferme à 20:00',
+      );
+      expect(
+        PharmacyCard.transitionLabel(scheduled, frL10n, at: sunAfternoon),
+        'Ouvre lun. à 08:00',
+      );
     });
   });
 }

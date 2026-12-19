@@ -29,6 +29,7 @@ class PharmacyCard extends StatelessWidget {
     final theme = Theme.of(context);
     final status = statusLabel(pharmacy, l10n);
     final statusColor = statusColorFor(pharmacy.openStatus);
+    final transition = transitionLabel(pharmacy, l10n);
     final displayName = pharmacy.name == 'Pharmacy'
         ? l10n.unnamedPharmacy
         : pharmacy.name;
@@ -98,6 +99,30 @@ class PharmacyCard extends StatelessWidget {
                           ),
                       ],
                     ),
+                    if (transition != null) ...[
+                      const SizedBox(height: 5),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.schedule,
+                            size: 13,
+                            color: statusColor,
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              transition,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: statusColor,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -134,6 +159,36 @@ class PharmacyCard extends StatelessWidget {
       case OpenStatus.unknown:
         return l10n.hoursUnknown;
     }
+  }
+
+  /// Localized next open/close hint (e.g. "Closes at 20:00" or "Opens Mon at 08:00").
+  static String? transitionLabel(
+    Pharmacy p,
+    AppLocalizations l10n, {
+    DateTime? at,
+  }) {
+    final t = at != null ? p.nextTransitionAt(at) : p.nextTransition;
+    if (t == null) return null;
+    if (!t.isOpening) {
+      return l10n.closesAt(t.formattedTime);
+    }
+    if (t.dayOffset == 0) {
+      return l10n.opensAt(t.formattedTime);
+    }
+    final day = _weekdayLabel(t.weekday, l10n);
+    return l10n.opensDayAt(day, t.formattedTime);
+  }
+
+  static String _weekdayLabel(int weekday, AppLocalizations l10n) {
+    return switch (weekday) {
+      DateTime.monday => l10n.weekdayMon,
+      DateTime.tuesday => l10n.weekdayTue,
+      DateTime.wednesday => l10n.weekdayWed,
+      DateTime.thursday => l10n.weekdayThu,
+      DateTime.friday => l10n.weekdayFri,
+      DateTime.saturday => l10n.weekdaySat,
+      _ => l10n.weekdaySun,
+    };
   }
 
   static Color statusColorFor(OpenStatus status) {

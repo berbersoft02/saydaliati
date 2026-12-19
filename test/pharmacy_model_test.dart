@@ -92,6 +92,17 @@ void main() {
       expect(p.openStatusAt(wedMorning), OpenStatus.open);
       expect(p.openStatusAt(wedEvening), OpenStatus.closed);
       expect(p.openStatusAt(sunday), OpenStatus.closed);
+
+      final closeTransition = p.nextTransitionAt(wedMorning);
+      expect(closeTransition, isNotNull);
+      expect(closeTransition!.isOpening, isFalse);
+      expect(closeTransition.formattedTime, '20:00');
+
+      final openTransition = p.nextTransitionAt(sunday);
+      expect(openTransition, isNotNull);
+      expect(openTransition!.isOpening, isTrue);
+      expect(openTransition.weekday, DateTime.monday);
+      expect(openTransition.formattedTime, '08:00');
     });
   });
 }

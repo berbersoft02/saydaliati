@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/state/app_settings.dart';
+import '../../core/utils/pharmacy_filter.dart';
 import '../../l10n/app_localizations.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -80,6 +81,29 @@ class SettingsScreen extends StatelessWidget {
                   context.read<AppSettings>().setSearchRadiusMeters(m),
             );
           }),
+          const Divider(),
+          _SectionHeader(l10n.sortOrder),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: SegmentedButton<PharmacySortOrder>(
+              segments: [
+                ButtonSegment(
+                  value: PharmacySortOrder.openFirstThenDistance,
+                  label: Text(l10n.sortOpenFirst),
+                  icon: const Icon(Icons.schedule, size: 18),
+                ),
+                ButtonSegment(
+                  value: PharmacySortOrder.distanceOnly,
+                  label: Text(l10n.sortNearestFirst),
+                  icon: const Icon(Icons.near_me, size: 18),
+                ),
+              ],
+              selected: {settings.sortOrder},
+              onSelectionChanged: (sel) {
+                context.read<AppSettings>().setSortOrder(sel.first);
+              },
+            ),
+          ),
           const Divider(),
           _SectionHeader(l10n.filters),
           SwitchListTile(

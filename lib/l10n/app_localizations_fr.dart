@@ -269,4 +269,49 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get noMatchingPharmacies =>
       'Aucune pharmacie ne correspond aux filtres actifs.';
+
+  @override
+  String closesAt(String time) {
+    return 'Ferme à $time';
+  }
+
+  @override
+  String opensAt(String time) {
+    return 'Ouvre à $time';
+  }
+
+  @override
+  String opensDayAt(String day, String time) {
+    return 'Ouvre $day à $time';
+  }
+
+  @override
+  String get weekdayMon => 'lun.';
+
+  @override
+  String get weekdayTue => 'mar.';
+
+  @override
+  String get weekdayWed => 'mer.';
+
+  @override
+  String get weekdayThu => 'jeu.';
+
+  @override
+  String get weekdayFri => 'ven.';
+
+  @override
+  String get weekdaySat => 'sam.';
+
+  @override
+  String get weekdaySun => 'dim.';
+
+  @override
+  String get sortOrder => 'Ordre de tri';
+
+  @override
+  String get sortOpenFirst => 'Ouvertes d\'abord';
+
+  @override
+  String get sortNearestFirst => 'Plus proches';
 }
