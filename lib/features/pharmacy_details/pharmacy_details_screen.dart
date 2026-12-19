@@ -105,6 +105,7 @@ class _PharmacyDetailsScreenState extends State<PharmacyDetailsScreen> {
     final isFav = favorites.isFavorite(p.id);
     final statusColor = PharmacyCard.statusColorFor(p.openStatus);
     final statusText = PharmacyCard.statusLabel(p, l10n);
+    final transitionText = PharmacyCard.transitionLabel(p, l10n);
     final displayName =
         p.name == 'Pharmacy' ? l10n.unnamedPharmacy : p.name;
 
@@ -204,6 +205,22 @@ class _PharmacyDetailsScreenState extends State<PharmacyDetailsScreen> {
                     ),
                   ],
                 ),
+                if (transitionText != null) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(Icons.schedule, size: 16, color: statusColor),
+                      const SizedBox(width: 6),
+                      Text(
+                        transitionText,
+                        style: TextStyle(
+                          color: statusColor,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 if (p.isOnDuty) ...[
                   const SizedBox(height: 8),
                   Chip(

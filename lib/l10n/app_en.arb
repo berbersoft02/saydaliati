@@ -105,5 +105,34 @@
     "shareFailed": "Could not share",
     "onDutyOnly": "On duty",
     "resetFilters": "Reset filters",
-    "noMatchingPharmacies": "No pharmacies match the active filters."
+    "noMatchingPharmacies": "No pharmacies match the active filters.",
+    "closesAt": "Closes at {time}",
+    "@closesAt": {
+        "placeholders": {
+            "time": {"type": "String"}
+        }
+    },
+    "opensAt": "Opens at {time}",
+    "@opensAt": {
+        "placeholders": {
+            "time": {"type": "String"}
+        }
+    },
+    "opensDayAt": "Opens {day} at {time}",
+    "@opensDayAt": {
+        "placeholders": {
+            "day": {"type": "String"},
+            "time": {"type": "String"}
+        }
+    },
+    "weekdayMon": "Mon",
+    "weekdayTue": "Tue",
+    "weekdayWed": "Wed",
+    "weekdayThu": "Thu",
+    "weekdayFri": "Fri",
+    "weekdaySat": "Sat",
+    "weekdaySun": "Sun",
+    "sortOrder": "Sort order",
+    "sortOpenFirst": "Open first",
+    "sortNearestFirst": "Nearest first"
 }

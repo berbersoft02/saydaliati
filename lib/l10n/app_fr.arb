@@ -105,5 +105,34 @@
     "shareFailed": "Partage impossible",
     "onDutyOnly": "De garde",
     "resetFilters": "Réinitialiser les filtres",
-    "noMatchingPharmacies": "Aucune pharmacie ne correspond aux filtres actifs."
+    "noMatchingPharmacies": "Aucune pharmacie ne correspond aux filtres actifs.",
+    "closesAt": "Ferme à {time}",
+    "@closesAt": {
+        "placeholders": {
+            "time": {"type": "String"}
+        }
+    },
+    "opensAt": "Ouvre à {time}",
+    "@opensAt": {
+        "placeholders": {
+            "time": {"type": "String"}
+        }
+    },
+    "opensDayAt": "Ouvre {day} à {time}",
+    "@opensDayAt": {
+        "placeholders": {
+            "day": {"type": "String"},
+            "time": {"type": "String"}
+        }
+    },
+    "weekdayMon": "lun.",
+    "weekdayTue": "mar.",
+    "weekdayWed": "mer.",
+    "weekdayThu": "jeu.",
+    "weekdayFri": "ven.",
+    "weekdaySat": "sam.",
+    "weekdaySun": "dim.",
+    "sortOrder": "Ordre de tri",
+    "sortOpenFirst": "Ouvertes d'abord",
+    "sortNearestFirst": "Plus proches"
 }

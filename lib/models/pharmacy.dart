@@ -70,6 +70,16 @@ class Pharmacy {
 
   static const OpeningHoursService _hoursService = OpeningHoursService();
 
+  /// Next open or close transition at [at], or `null` for 24/7, unknown,
+  /// or static closed schedules.
+  OpeningTransition? nextTransitionAt(DateTime at) {
+    if (openingHoursRaw == null) return null;
+    return _hoursService.nextTransition(openingHoursRaw, at: at);
+  }
+
+  /// Next open or close transition relative to the current wall-clock time.
+  OpeningTransition? get nextTransition => nextTransitionAt(DateTime.now());
+
   bool get isOpen => openStatus == OpenStatus.open || openStatus == OpenStatus.alwaysOpen;
 
   bool get alwaysOpen => openStatus == OpenStatus.alwaysOpen;

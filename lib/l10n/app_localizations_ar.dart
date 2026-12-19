@@ -266,4 +266,49 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get noMatchingPharmacies =>
       'لا توجد صيدليات تطابق عوامل التصفية المحددة.';
+
+  @override
+  String closesAt(String time) {
+    return 'تغلق في $time';
+  }
+
+  @override
+  String opensAt(String time) {
+    return 'تفتح في $time';
+  }
+
+  @override
+  String opensDayAt(String day, String time) {
+    return 'تفتح $day في $time';
+  }
+
+  @override
+  String get weekdayMon => 'الإثنين';
+
+  @override
+  String get weekdayTue => 'الثلاثاء';
+
+  @override
+  String get weekdayWed => 'الأربعاء';
+
+  @override
+  String get weekdayThu => 'الخميس';
+
+  @override
+  String get weekdayFri => 'الجمعة';
+
+  @override
+  String get weekdaySat => 'السبت';
+
+  @override
+  String get weekdaySun => 'الأحد';
+
+  @override
+  String get sortOrder => 'ترتيب العرض';
+
+  @override
+  String get sortOpenFirst => 'المفتوحة أولاً';
+
+  @override
+  String get sortNearestFirst => 'الأقرب أولاً';
 }

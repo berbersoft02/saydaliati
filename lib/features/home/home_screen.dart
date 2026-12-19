@@ -84,7 +84,7 @@ class _HomeScreenState extends State<HomeScreen> {
         includeUnknownHours: settings.includeUnknownWhenOpenOnly,
         onDutyOnly: settings.onDutyOnlyFilter,
         wheelchairAccessibleOnly: settings.wheelchairOnlyFilter,
-        sortOrder: PharmacySortOrder.openFirstThenDistance,
+        sortOrder: settings.sortOrder,
       ),
     );
   }
@@ -441,6 +441,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   openOnly: settings.openOnlyFilter,
                   onDutyOnly: settings.onDutyOnlyFilter,
                   wheelchairOnly: settings.wheelchairOnlyFilter,
+                  sortOrder: settings.sortOrder,
                   onRefresh: () => _loadPharmacies(forceRefresh: true),
                   onPharmacyTap: _onPharmacyTap,
                   onDirections: _onDirectionsPressed,
@@ -456,6 +457,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     await context
                         .read<AppSettings>()
                         .setWheelchairOnlyFilter(val);
+                    if (mounted) _applyFilters();
+                  },
+                  onSortOrderChanged: (order) async {
+                    await context.read<AppSettings>().setSortOrder(order);
                     if (mounted) _applyFilters();
                   },
                   onResetFilters: () async {
@@ -711,12 +716,14 @@ class _BottomSheet extends StatelessWidget {
   final bool openOnly;
   final bool onDutyOnly;
   final bool wheelchairOnly;
+  final PharmacySortOrder sortOrder;
   final Future<void> Function() onRefresh;
   final void Function(Pharmacy) onPharmacyTap;
   final void Function(Pharmacy) onDirections;
   final ValueChanged<bool> onOpenOnlyToggle;
   final ValueChanged<bool> onDutyOnlyToggle;
   final ValueChanged<bool> onWheelchairOnlyToggle;
+  final ValueChanged<PharmacySortOrder> onSortOrderChanged;
   final VoidCallback onResetFilters;
   final FavoritesService favorites;
 
@@ -728,12 +735,14 @@ class _BottomSheet extends StatelessWidget {
     required this.openOnly,
     required this.onDutyOnly,
     required this.wheelchairOnly,
+    required this.sortOrder,
     required this.onRefresh,
     required this.onPharmacyTap,
     required this.onDirections,
     required this.onOpenOnlyToggle,
     required this.onDutyOnlyToggle,
     required this.onWheelchairOnlyToggle,
+    required this.onSortOrderChanged,
     required this.onResetFilters,
     required this.favorites,
   });
@@ -798,9 +807,11 @@ class _BottomSheet extends StatelessWidget {
                   openOnly: openOnly,
                   onDutyOnly: onDutyOnly,
                   wheelchairOnly: wheelchairOnly,
+                  sortOrder: sortOrder,
                   onOpenOnlyChanged: onOpenOnlyToggle,
                   onOnDutyOnlyChanged: onDutyOnlyToggle,
                   onWheelchairOnlyChanged: onWheelchairOnlyToggle,
+                  onSortOrderChanged: onSortOrderChanged,
                 ),
               ],
             ),

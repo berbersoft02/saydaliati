@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/pharmacy_filter.dart';
 import '../l10n/app_localizations.dart';
 
-/// Horizontal scrollable row of pharmacy filter chips shared across screens.
+/// Horizontal scrollable row of pharmacy filter and sort chips shared across screens.
 class PharmacyFilterChips extends StatelessWidget {
   final bool openOnly;
   final bool onDutyOnly;
@@ -10,6 +11,8 @@ class PharmacyFilterChips extends StatelessWidget {
   final ValueChanged<bool> onOpenOnlyChanged;
   final ValueChanged<bool> onOnDutyOnlyChanged;
   final ValueChanged<bool> onWheelchairOnlyChanged;
+  final PharmacySortOrder? sortOrder;
+  final ValueChanged<PharmacySortOrder>? onSortOrderChanged;
 
   const PharmacyFilterChips({
     super.key,
@@ -19,11 +22,15 @@ class PharmacyFilterChips extends StatelessWidget {
     required this.onOpenOnlyChanged,
     required this.onOnDutyOnlyChanged,
     required this.onWheelchairOnlyChanged,
+    this.sortOrder,
+    this.onSortOrderChanged,
   });
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final isDistanceSort = sortOrder == PharmacySortOrder.distanceOnly;
+
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -47,6 +54,26 @@ class PharmacyFilterChips extends StatelessWidget {
             selected: wheelchairOnly,
             onSelected: onWheelchairOnlyChanged,
           ),
+          if (sortOrder != null && onSortOrderChanged != null) ...[
+            const SizedBox(width: 8),
+            ActionChip(
+              avatar: Icon(
+                isDistanceSort ? Icons.near_me : Icons.schedule,
+                size: 16,
+              ),
+              label: Text(
+                isDistanceSort ? l10n.sortNearestFirst : l10n.sortOpenFirst,
+              ),
+              tooltip: l10n.sortOrder,
+              onPressed: () {
+                onSortOrderChanged!(
+                  isDistanceSort
+                      ? PharmacySortOrder.openFirstThenDistance
+                      : PharmacySortOrder.distanceOnly,
+                );
+              },
+            ),
+          ],
         ],
       ),
     );
