@@ -277,4 +277,70 @@ void main() {
       expect(tAfternoon.formattedTime, '22:00');
     });
   });
+
+  group('OpeningHoursService weeklySchedule', () {
+    test('returns 7 24-hour entries for 24/7', () {
+      final schedule = service.weeklySchedule('24/7');
+      expect(schedule, isNotNull);
+      expect(schedule!.length, 7);
+      expect(schedule.every((d) => d.is24Hours && !d.isClosed), isTrue);
+      expect(schedule.first.weekday, DateTime.monday);
+      expect(schedule.last.weekday, DateTime.sunday);
+    });
+
+    test('builds weekday, Saturday, and Sunday override schedule', () {
+      final schedule = service.weeklySchedule(
+        'Mo-Fr 08:00-12:00,14:00-18:00; Sa 09:00-13:00; Su off',
+      );
+      expect(schedule, isNotNull);
+      expect(schedule!.length, 7);
+
+      // Monday through Friday have split shifts
+      for (var i = 0; i < 5; i++) {
+        expect(schedule[i].is24Hours, isFalse);
+        expect(schedule[i].isClosed, isFalse);
+        expect(
+          schedule[i].ranges.map((r) => r.format()).toList(),
+          ['08:00–12:00', '14:00–18:00'],
+        );
+      }
+
+      // Saturday
+      expect(
+        schedule[5].ranges.map((r) => r.format()).toList(),
+        ['09:00–13:00'],
+      );
+
+      // Sunday off
+      expect(schedule[6].isClosed, isTrue);
+      expect(schedule[6].ranges, isEmpty);
+    });
+
+    test('handles time-only spec across all 7 days', () {
+      final schedule = service.weeklySchedule('08:30-20:00');
+      expect(schedule, isNotNull);
+      expect(schedule!.length, 7);
+      for (final day in schedule) {
+        expect(day.ranges.map((r) => r.format()).toList(), ['08:30–20:00']);
+      }
+    });
+
+    test('returns null for null, empty, or unparseable specs', () {
+      expect(service.weeklySchedule(null), isNull);
+      expect(service.weeklySchedule('   '), isNull);
+      expect(service.weeklySchedule('Mo-Fr sunrise-sunset'), isNull);
+      expect(
+        service.weeklySchedule('Mo-Fr 08:00-18:00; Sa sunrise-sunset'),
+        isNull,
+      );
+    });
+
+    test('evaluate treats unparseable text containing "ph" without day token as unknown',
+        () {
+      expect(
+        service.evaluate('pharmacy hours vary', at: wedMorning),
+        OpenEvaluation.unknown,
+      );
+    });
+  });
 }

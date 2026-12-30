@@ -28,7 +28,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final MapController _mapController = MapController();
   final OverpassService _overpassService = OverpassService();
   final LocationService _locationService = LocationService();
@@ -41,6 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Pharmacy? _selected;
   bool _loading = true;
   bool _searchingArea = false;
+  bool _recheckingLocation = false;
   String? _error;
   String? _locationWarning;
   bool _showSearchArea = false;
@@ -51,7 +52,23 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _bootstrap();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _locationWarning != null &&
+        !_recheckingLocation) {
+      _recheckGpsAndMove(moveMap: true);
+    }
   }
 
   Future<void> _bootstrap() async {
@@ -165,15 +182,46 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _fitToUser() {
+  Future<void> _recheckGpsAndMove({required bool moveMap}) async {
+    if (_recheckingLocation) return;
+    _recheckingLocation = true;
+    try {
+      final pos = await _locationService.getCurrentPosition();
+      if (!mounted) return;
+      final warning = _locationService.lastFallbackReason;
+      final previous = _userPosition;
+      final locationChanged = previous == null ||
+          previous.latitude != pos.latitude ||
+          previous.longitude != pos.longitude;
+      setState(() {
+        _userPosition = pos;
+        _locationWarning = warning;
+        _showSearchArea = false;
+      });
+      final target = LatLng(pos.latitude, pos.longitude);
+      if (moveMap) {
+        _mapController.move(target, 14);
+      }
+      if (locationChanged || moveMap) {
+        await _loadPharmacies(center: target);
+      }
+    } finally {
+      _recheckingLocation = false;
+    }
+  }
+
+  Future<void> _fitToUser() async {
     if (_userPosition == null) return;
+    if (_locationWarning != null) {
+      await _recheckGpsAndMove(moveMap: true);
+      return;
+    }
     setState(() {
-      _locationWarning = null;
       _showSearchArea = false;
     });
     final target = LatLng(_userPosition!.latitude, _userPosition!.longitude);
     _mapController.move(target, 14);
-    _loadPharmacies(center: target);
+    await _loadPharmacies(center: target);
   }
 
   Future<void> _onDirectionsPressed(Pharmacy p) async {
@@ -438,6 +486,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   loading: _loading,
                   error: _error,
                   pharmacies: _pharmacies,
+                  totalCount: _rawPharmacies.length,
                   openOnly: settings.openOnlyFilter,
                   onDutyOnly: settings.onDutyOnlyFilter,
                   wheelchairOnly: settings.wheelchairOnlyFilter,
@@ -713,6 +762,7 @@ class _BottomSheet extends StatelessWidget {
   final bool loading;
   final String? error;
   final List<Pharmacy> pharmacies;
+  final int totalCount;
   final bool openOnly;
   final bool onDutyOnly;
   final bool wheelchairOnly;
@@ -732,6 +782,7 @@ class _BottomSheet extends StatelessWidget {
     required this.loading,
     required this.error,
     required this.pharmacies,
+    required this.totalCount,
     required this.openOnly,
     required this.onDutyOnly,
     required this.wheelchairOnly,
@@ -784,7 +835,14 @@ class _BottomSheet extends StatelessWidget {
                           ),
                           if (!loading && error == null)
                             Text(
-                              l10n.pharmaciesCount(pharmacies.length),
+                              (openOnly || onDutyOnly || wheelchairOnly) &&
+                                      totalCount > 0 &&
+                                      pharmacies.length != totalCount
+                                  ? l10n.filteredPharmaciesCount(
+                                      pharmacies.length,
+                                      totalCount,
+                                    )
+                                  : l10n.pharmaciesCount(pharmacies.length),
                               style: Theme.of(context)
                                   .textTheme
                                   .bodySmall

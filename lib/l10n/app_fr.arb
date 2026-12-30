@@ -134,5 +134,14 @@
     "weekdaySun": "dim.",
     "sortOrder": "Ordre de tri",
     "sortOpenFirst": "Ouvertes d'abord",
-    "sortNearestFirst": "Plus proches"
+    "sortNearestFirst": "Plus proches",
+    "today": "Aujourd'hui",
+    "remove": "Supprimer",
+    "filteredPharmaciesCount": "{shown} sur {total} pharmacies",
+    "@filteredPharmaciesCount": {
+        "placeholders": {
+            "shown": {"type": "int"},
+            "total": {"type": "int"}
+        }
+    }
 }

@@ -29,12 +29,14 @@ class LocationService {
         return _defaultPosition();
       }
 
-      return await Geolocator.getCurrentPosition(
+      final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
           timeLimit: Duration(seconds: 10),
         ),
       );
+      lastFallbackReason = null;
+      return position;
     } catch (e) {
       _fallback('Exception: $e');
       return _defaultPosition();

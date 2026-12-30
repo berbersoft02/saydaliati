@@ -134,5 +134,14 @@
     "weekdaySun": "الأحد",
     "sortOrder": "ترتيب العرض",
     "sortOpenFirst": "المفتوحة أولاً",
-    "sortNearestFirst": "الأقرب أولاً"
+    "sortNearestFirst": "الأقرب أولاً",
+    "today": "اليوم",
+    "remove": "إزالة",
+    "filteredPharmaciesCount": "{shown} من {total} صيدليات",
+    "@filteredPharmaciesCount": {
+        "placeholders": {
+            "shown": {"type": "int"},
+            "total": {"type": "int"}
+        }
+    }
 }

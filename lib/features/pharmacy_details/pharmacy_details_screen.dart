@@ -9,6 +9,7 @@ import '../../core/config/app_config.dart';
 import '../../core/services/directions_service.dart';
 import '../../core/services/favorites_service.dart';
 import '../../core/services/location_service.dart';
+import '../../core/services/opening_hours_service.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/pharmacy.dart';
 import '../../widgets/pharmacy_card.dart';
@@ -17,12 +18,14 @@ class PharmacyDetailsScreen extends StatefulWidget {
   final Pharmacy pharmacy;
   final Position? userPosition;
   final bool openDirections;
+  final DateTime? currentTime;
 
   const PharmacyDetailsScreen({
     super.key,
     required this.pharmacy,
     this.userPosition,
     this.openDirections = false,
+    this.currentTime,
   });
 
   @override
@@ -30,6 +33,7 @@ class PharmacyDetailsScreen extends StatefulWidget {
 }
 
 class _PharmacyDetailsScreenState extends State<PharmacyDetailsScreen> {
+  static const _hoursService = OpeningHoursService();
   late Pharmacy _pharmacy;
   final _directions = const DirectionsService();
 
@@ -103,9 +107,12 @@ class _PharmacyDetailsScreenState extends State<PharmacyDetailsScreen> {
     final p = _pharmacy;
     final favorites = context.watch<FavoritesService>();
     final isFav = favorites.isFavorite(p.id);
-    final statusColor = PharmacyCard.statusColorFor(p.openStatus);
-    final statusText = PharmacyCard.statusLabel(p, l10n);
-    final transitionText = PharmacyCard.transitionLabel(p, l10n);
+    final now = widget.currentTime ?? DateTime.now();
+    final statusColor = PharmacyCard.statusColorFor(p.openStatusAt(now));
+    final statusText = _statusLabel(p.openStatusAt(now), l10n);
+    final transitionText =
+        PharmacyCard.transitionLabel(p, l10n, at: now);
+    final weeklySchedule = _hoursService.weeklySchedule(p.openingHoursRaw);
     final displayName =
         p.name == 'Pharmacy' ? l10n.unnamedPharmacy : p.name;
 
@@ -288,7 +295,18 @@ class _PharmacyDetailsScreenState extends State<PharmacyDetailsScreen> {
                   ),
                   const SizedBox(height: 8),
                 ],
-                if (p.openingHours.isNotEmpty) ...[
+                if (weeklySchedule != null) ...[
+                  Text(
+                    l10n.openingHours,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  _WeeklyHoursCard(
+                    schedule: weeklySchedule,
+                    todayWeekday: now.weekday,
+                    l10n: l10n,
+                  ),
+                ] else if (p.openingHours.isNotEmpty) ...[
                   Text(
                     l10n.openingHours,
                     style: Theme.of(context).textTheme.titleSmall,
@@ -433,6 +451,140 @@ class _InfoRow extends StatelessWidget {
       child: actionTooltip == null
           ? row
           : Tooltip(message: actionTooltip!, child: row),
+    );
+  }
+}
+
+  String _statusLabel(OpenStatus status, AppLocalizations l10n) {
+    return switch (status) {
+      OpenStatus.alwaysOpen => l10n.open24h,
+      OpenStatus.open => l10n.openNow,
+      OpenStatus.closed => l10n.closed,
+      OpenStatus.unknown => l10n.hoursUnknown,
+    };
+  }
+
+class _WeeklyHoursCard extends StatelessWidget {
+  final List<DaySchedule> schedule;
+  final int todayWeekday;
+  final AppLocalizations l10n;
+
+  const _WeeklyHoursCard({
+    required this.schedule,
+    required this.todayWeekday,
+    required this.l10n,
+  });
+
+  String _hoursText(DaySchedule day) {
+    if (day.is24Hours) return l10n.open24h;
+    if (day.isClosed) return l10n.closed;
+    return day.ranges.map((r) => r.format()).join(', ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final hintColor = Theme.of(context).hintColor;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Column(
+        children: [
+          for (var i = 0; i < schedule.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                color: scheme.outlineVariant.withValues(alpha: 0.4),
+              ),
+            _DayRow(
+              dayLabel: PharmacyCard.weekdayLabel(schedule[i].weekday, l10n),
+              hoursText: _hoursText(schedule[i]),
+              isToday: schedule[i].weekday == todayWeekday,
+              isClosed: schedule[i].isClosed,
+              todayBadge: l10n.today,
+              hintColor: hintColor,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DayRow extends StatelessWidget {
+  final String dayLabel;
+  final String hoursText;
+  final bool isToday;
+  final bool isClosed;
+  final String todayBadge;
+  final Color hintColor;
+
+  const _DayRow({
+    required this.dayLabel,
+    required this.hoursText,
+    required this.isToday,
+    required this.isClosed,
+    required this.todayBadge,
+    required this.hintColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final rowStyle = TextStyle(
+      fontSize: 13,
+      fontWeight: isToday ? FontWeight.w700 : FontWeight.normal,
+      color: isToday
+          ? scheme.primary
+          : (isClosed ? hintColor : scheme.onSurface),
+    );
+
+    return Container(
+      decoration: isToday
+          ? BoxDecoration(
+              color: scheme.primaryContainer.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(8),
+            )
+          : null,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 56,
+            child: Text(dayLabel, style: rowStyle),
+          ),
+          if (isToday) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                todayBadge,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onPrimaryContainer,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: Text(
+              hoursText,
+              textAlign: TextAlign.end,
+              style: rowStyle,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
