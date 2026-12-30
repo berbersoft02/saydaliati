@@ -312,4 +312,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sortNearestFirst => 'Nearest first';
+
+  @override
+  String get today => 'Today';
+
+  @override
+  String get remove => 'Remove';
+
+  @override
+  String filteredPharmaciesCount(int shown, int total) {
+    return '$shown of $total pharmacies';
+  }
 }

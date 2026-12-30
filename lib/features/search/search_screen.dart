@@ -193,8 +193,16 @@ class _SearchScreenState extends State<SearchScreen> {
             (q) => ListTile(
               leading: const Icon(Icons.history),
               title: Text(q),
+              trailing: IconButton(
+                tooltip: l10n.remove,
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: () => favorites.removeRecentSearch(q),
+              ),
               onTap: () {
-                _controller.text = q;
+                _controller.value = TextEditingValue(
+                  text: q,
+                  selection: TextSelection.collapsed(offset: q.length),
+                );
                 _search(q);
               },
             ),

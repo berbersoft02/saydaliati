@@ -171,5 +171,29 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getStringList('recent_searches_v1'), isNull);
     });
+
+    test('removeRecentSearch deletes matching entry case-insensitively and persists',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final service = FavoritesService();
+      await service.load();
+
+      await service.addRecentSearch('Didouche');
+      await service.addRecentSearch('Hydra');
+
+      var notifyCount = 0;
+      service.addListener(() => notifyCount++);
+
+      await service.removeRecentSearch('didouche');
+      expect(service.recentSearches, ['Hydra']);
+      expect(notifyCount, 1);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('recent_searches_v1'), ['Hydra']);
+
+      // Removing a non-existent search does not notify.
+      await service.removeRecentSearch('Constantine');
+      expect(notifyCount, 1);
+    });
   });
 }

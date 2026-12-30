@@ -669,6 +669,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Nearest first'**
   String get sortNearestFirst;
+
+  /// No description provided for @today.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get today;
+
+  /// No description provided for @remove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get remove;
+
+  /// No description provided for @filteredPharmaciesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{shown} of {total} pharmacies'**
+  String filteredPharmaciesCount(int shown, int total);
 }
 
 class _AppLocalizationsDelegate

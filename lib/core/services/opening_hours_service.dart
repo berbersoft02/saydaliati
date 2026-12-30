@@ -85,6 +85,65 @@ class OpeningHoursService {
     return e == OpenEvaluation.open || e == OpenEvaluation.alwaysOpen;
   }
 
+  /// Returns a structured Monday–Sunday schedule for [spec], or `null` when
+  /// [spec] is missing, empty, or contains unparseable syntax.
+  List<DaySchedule>? weeklySchedule(String? spec) {
+    if (spec == null) return null;
+    final raw = spec.trim();
+    if (raw.isEmpty) return null;
+
+    final normalized = raw.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (normalized == '24/7' || normalized == 'open 24/7') {
+      return List.generate(
+        7,
+        (i) => DaySchedule(
+          weekday: DateTime.monday + i,
+          is24Hours: true,
+          ranges: const [],
+        ),
+      );
+    }
+    if (normalized == 'closed' || normalized == 'off') {
+      return List.generate(
+        7,
+        (i) => DaySchedule(
+          weekday: DateTime.monday + i,
+          is24Hours: false,
+          ranges: const [],
+        ),
+      );
+    }
+
+    final rules = _splitRules(raw);
+    if (rules.isEmpty) return null;
+
+    final schedule = <DaySchedule>[];
+    for (var weekday = DateTime.monday; weekday <= DateTime.sunday; weekday++) {
+      final ranges = _effectiveRangesForWeekday(rules, weekday);
+      if (ranges == null) return null;
+      final valid = _validOpeningRanges(ranges);
+      final is24h =
+          valid.length == 1 && valid.first.start == 0 && valid.first.end == 1440;
+      schedule.add(
+        DaySchedule(
+          weekday: weekday,
+          is24Hours: is24h,
+          ranges: is24h
+              ? const []
+              : valid
+                  .map(
+                    (r) => ScheduleRange(
+                      startMinutes: r.start,
+                      endMinutes: r.end,
+                    ),
+                  )
+                  .toList(),
+        ),
+      );
+    }
+    return schedule;
+  }
+
   /// Computes the next open/close transition from [spec] relative to [at].
   ///
   /// Returns `null` for `24/7`, static `closed`/`off`, `null`/empty specs,
@@ -440,7 +499,7 @@ class OpeningHoursService {
   /// as opposed to a bare time range like "08:00-20:00".
   bool _ruleHasDayToken(String rule) {
     return RegExp(
-      r'^\s*(?:(?:mo|tu|we|th|fr|sa|su)(?:-(?:mo|tu|we|th|fr|sa|su))?(?:,\s*)?)+|ph|weekdays|weekends',
+      r'^\s*(?:(?:(?:mo|tu|we|th|fr|sa|su)(?:-(?:mo|tu|we|th|fr|sa|su))?(?:,\s*)?)+|(?:ph|weekdays|weekends)\b)',
       caseSensitive: false,
     ).hasMatch(rule);
   }
@@ -490,6 +549,41 @@ class OpeningTransition {
     final normalized = minuteOfDay % 1440;
     final h = (normalized ~/ 60).toString().padLeft(2, '0');
     final m = (normalized % 60).toString().padLeft(2, '0');
+    return '$h:$m';
+  }
+}
+
+/// Structured opening schedule for a single ISO weekday (`1` = Monday .. `7` = Sunday).
+class DaySchedule {
+  final int weekday;
+  final bool is24Hours;
+  final List<ScheduleRange> ranges;
+
+  const DaySchedule({
+    required this.weekday,
+    required this.is24Hours,
+    required this.ranges,
+  });
+
+  bool get isClosed => !is24Hours && ranges.isEmpty;
+}
+
+/// Single open interval within a day (minutes since midnight).
+class ScheduleRange {
+  final int startMinutes;
+  final int endMinutes;
+
+  const ScheduleRange({
+    required this.startMinutes,
+    required this.endMinutes,
+  });
+
+  /// Formats this range as `HH:mm–HH:mm` (for example `08:00–12:00`).
+  String format() => '${_formatClock(startMinutes)}–${_formatClock(endMinutes)}';
+
+  static String _formatClock(int minutes) {
+    final h = (minutes ~/ 60).toString().padLeft(2, '0');
+    final m = (minutes % 60).toString().padLeft(2, '0');
     return '$h:$m';
   }
 }

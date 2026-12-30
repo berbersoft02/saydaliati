@@ -175,11 +175,12 @@ class PharmacyCard extends StatelessWidget {
     if (t.dayOffset == 0) {
       return l10n.opensAt(t.formattedTime);
     }
-    final day = _weekdayLabel(t.weekday, l10n);
+    final day = weekdayLabel(t.weekday, l10n);
     return l10n.opensDayAt(day, t.formattedTime);
   }
 
-  static String _weekdayLabel(int weekday, AppLocalizations l10n) {
+  /// Localized short weekday label for ISO weekday (`DateTime.monday`..`DateTime.sunday`).
+  static String weekdayLabel(int weekday, AppLocalizations l10n) {
     return switch (weekday) {
       DateTime.monday => l10n.weekdayMon,
       DateTime.tuesday => l10n.weekdayTue,

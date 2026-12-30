@@ -80,6 +80,17 @@ class FavoritesService extends ChangeNotifier {
     await prefs.setStringList(_kRecent, _recent);
   }
 
+  Future<void> removeRecentSearch(String query) async {
+    final normalized = query.trim().toLowerCase();
+    if (normalized.isEmpty) return;
+    final before = _recent.length;
+    _recent.removeWhere((e) => e.toLowerCase() == normalized);
+    if (_recent.length == before) return;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_kRecent, _recent);
+  }
+
   Future<void> clearRecent() async {
     _recent = [];
     notifyListeners();
